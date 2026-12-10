@@ -1,0 +1,21 @@
+{
+  "name": "ru.tottenhurt.uistateswitcher",
+  "version": "1.1.0",
+  "displayName": "UI State Switcher & Time Controller",
+  "description": "Автономная выжимка из Vortex Framework: UIStateSwitcher (машина состояний UI со StateItem-ами), TweenerSystem (TweenerHub + AsyncTween) и TimeController (центральный диспетчер отложенных вызовов и таймеров). Не тянет за собой остальной фреймворк.",
+  "unity": "6000.0",
+  "dependencies": {
+    "com.unity.ugui": "2.0.0"
+  },
+  "keywords": [
+    "ui",
+    "state-machine",
+    "tween",
+    "timer",
+    "odin"
+  ],
+  "author": {
+    "name": "Tottenhurt",
+    "url": "https://vortex-framework.ru"
+  }
+}

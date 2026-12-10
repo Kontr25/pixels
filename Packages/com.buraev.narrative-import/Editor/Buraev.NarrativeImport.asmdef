@@ -1,0 +1,19 @@
+{
+    "name": "Buraev.NarrativeImport",
+    "rootNamespace": "Buraev.NarrativeImport",
+    "references": [
+        "Elringus.Naninovel.Runtime",
+        "Elringus.Naninovel.Editor"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

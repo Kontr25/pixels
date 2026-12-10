@@ -1,0 +1,19 @@
+{
+    "name": "StarterKit.Tools.Editor",
+    "rootNamespace": "StarterKit.Tools",
+    "references": [
+        "StarterKit.Localization",
+        "Unity.TextMeshPro"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

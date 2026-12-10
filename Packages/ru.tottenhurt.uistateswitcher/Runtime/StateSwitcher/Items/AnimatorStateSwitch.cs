@@ -1,0 +1,55 @@
+using System;
+using Sirenix.OdinInspector;
+using UnityEngine;
+using UnityEngine.Scripting.APIUpdating;
+#if UNITY_EDITOR
+using Vortex.Tools.EditorSupport.Extensions;
+#endif
+
+namespace Vortex.Tools.UI.StateSwitcher.Items
+{
+    [Serializable]
+    [MovedFrom(false, "UI.StateSwitcher", "ui", "AnimatorStateSwitch")]
+    public class AnimatorStateSwitch : StateItem
+    {
+        [SerializeField] private Animator _animator;
+
+        [SerializeField] [ValueDropdown("$GetAnimatorStatesKeys")]
+        private string _stateName;
+
+        [SerializeField] private int _stateNumber;
+        [SerializeField] private int _defaultStateNumber = 0;
+
+        public override void Set()
+        {
+            _animator.SetInteger(_stateName, _stateNumber);
+        }
+
+        public override void DefaultState()
+        {
+            _animator.SetInteger(_stateName, _defaultStateNumber);
+        }
+#if UNITY_EDITOR
+
+
+        public override string DropDownItemName => "AnimatorStateSwitch";
+        public override string DropDownGroupName => "Animator Control";
+
+        public override StateItem Clone()
+        {
+            return new AnimatorStateSwitch()
+            {
+                _stateNumber = _stateNumber,
+                _stateName = _stateName,
+                _animator = _animator,
+            };
+        }
+
+        private string[] GetAnimatorStatesKeys()
+        {
+            if (_animator == null) return new string[0];
+            return _animator.GetAnimatorParameters<int>();
+        }
+#endif
+    }
+}

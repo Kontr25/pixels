@@ -1,0 +1,232 @@
+{
+    "Assets": [
+        {
+            "guid": "4fa6d62f894ae6e4698bfa8af59e7942",
+            "prefix": "ChoiceHandlers",
+            "path": "ButtonArea",
+            "group": "ChoiceHandlers/83d6c33e-f5b9-41e8-85c1-6804be9e8286"
+        },
+        {
+            "guid": "1f6aa29000e839c409e6a9c0704adc96",
+            "prefix": "ChoiceHandlers",
+            "path": "ButtonList",
+            "group": "ChoiceHandlers/a95489da-7a90-492d-8b54-e360c9379e06"
+        },
+        {
+            "guid": "0e61df696cabbea448510879ee732b00",
+            "prefix": "ChoiceHandlers",
+            "path": "ChatReply",
+            "group": "ChoiceHandlers/51304ab8-0c94-4da5-903a-44dc6ddc0291"
+        },
+        {
+            "guid": "ff919690f9c71894aa69c9c37f08e357",
+            "prefix": "Scripts",
+            "path": "Sample",
+            "group": ""
+        },
+        {
+            "guid": "7bf06fa813bb9c34daf521998fa72ab1",
+            "prefix": "Spawn",
+            "path": "Animate",
+            "group": ""
+        },
+        {
+            "guid": "e466d9326b30a4b49a3dad428b4d9968",
+            "prefix": "Spawn",
+            "path": "Blur",
+            "group": ""
+        },
+        {
+            "guid": "ea76638b26a915946b62907dd1e776fd",
+            "prefix": "Spawn",
+            "path": "DepthOfField",
+            "group": ""
+        },
+        {
+            "guid": "be75a73ecccb90b4caa5c14edb9ac467",
+            "prefix": "Spawn",
+            "path": "DigitalGlitch",
+            "group": ""
+        },
+        {
+            "guid": "a9117e2fa90704d45b3e1461596c11ee",
+            "prefix": "Spawn",
+            "path": "Rain",
+            "group": ""
+        },
+        {
+            "guid": "9f56c556ba32fd54fae62347c25a8145",
+            "prefix": "Spawn",
+            "path": "ShakeBackground",
+            "group": ""
+        },
+        {
+            "guid": "1c5b86cf3cfbb1f44ae5641699077da4",
+            "prefix": "Spawn",
+            "path": "ShakeCamera",
+            "group": ""
+        },
+        {
+            "guid": "1224d69e1592d624cbde93d0f7383d91",
+            "prefix": "Spawn",
+            "path": "ShakeCharacter",
+            "group": ""
+        },
+        {
+            "guid": "2795040988e866646801c80024c50be1",
+            "prefix": "Spawn",
+            "path": "ShakePrinter",
+            "group": ""
+        },
+        {
+            "guid": "9f4e71cb27fffa04486737d2cf8d622d",
+            "prefix": "Spawn",
+            "path": "Snow",
+            "group": ""
+        },
+        {
+            "guid": "c4bf810b9b6cc9f44a58fd670678ded4",
+            "prefix": "Spawn",
+            "path": "SunShafts",
+            "group": ""
+        },
+        {
+            "guid": "b47d9659b2be5ee4e95a776f213c9d4b",
+            "prefix": "TextPrinters",
+            "path": "Bubble",
+            "group": "TextPrinters/c3a8dbba-482a-4bcc-b3ab-c77a5c01dd91"
+        },
+        {
+            "guid": "6f9836a3c4f777741b1962979d97e485",
+            "prefix": "TextPrinters",
+            "path": "Chat",
+            "group": "TextPrinters/d74dd4d2-3788-474f-a9b8-024a02600705"
+        },
+        {
+            "guid": "1bc08ccd31adff6439e97161aa6e1d8b",
+            "prefix": "TextPrinters",
+            "path": "Dialogue",
+            "group": "TextPrinters/f22250ab-9c96-4d7d-8a57-965c0ec76dc5"
+        },
+        {
+            "guid": "c87cebd3f0d4f174789cd351ce9591c4",
+            "prefix": "TextPrinters",
+            "path": "Fullscreen",
+            "group": "TextPrinters/cbba53ef-d345-47d2-81a4-5cac82e5215e"
+        },
+        {
+            "guid": "781828b806deb1e4cbf50ef9de41da10",
+            "prefix": "TextPrinters",
+            "path": "Wide",
+            "group": "TextPrinters/8ac826a6-fb5e-455f-b0a3-0a7da4346368"
+        },
+        {
+            "guid": "7fba909c66b25324cb77db18679c2c96",
+            "prefix": "UI",
+            "path": "BacklogUI",
+            "group": ""
+        },
+        {
+            "guid": "71da50c8dae82bd42ba67528804e820c",
+            "prefix": "UI",
+            "path": "CGGalleryUI",
+            "group": ""
+        },
+        {
+            "guid": "702c32b2de0c0784b9a66ec90601874f",
+            "prefix": "UI",
+            "path": "ClickThroughPanel",
+            "group": ""
+        },
+        {
+            "guid": "88d03f19bcbff914ba33a7c9895e2d7c",
+            "prefix": "UI",
+            "path": "ConfirmationUI",
+            "group": ""
+        },
+        {
+            "guid": "1add671f8348e8443bcc56290e82fc5e",
+            "prefix": "UI",
+            "path": "ContinueInputUI",
+            "group": ""
+        },
+        {
+            "guid": "671ceb4f549ddf046913d7debf113469",
+            "prefix": "UI",
+            "path": "ExternalScriptsUI",
+            "group": ""
+        },
+        {
+            "guid": "53aad00e5cf184e458adb001c550518a",
+            "prefix": "UI",
+            "path": "LoadingUI",
+            "group": ""
+        },
+        {
+            "guid": "f9a211517d1cb1a44964dc2254463049",
+            "prefix": "UI",
+            "path": "MovieUI",
+            "group": ""
+        },
+        {
+            "guid": "480f5db62ea305c46b89a86496d2a0c9",
+            "prefix": "UI",
+            "path": "PauseUI",
+            "group": ""
+        },
+        {
+            "guid": "a32c73a3aff4b274c85b3ff16c854b07",
+            "prefix": "UI",
+            "path": "RollbackUI",
+            "group": ""
+        },
+        {
+            "guid": "8d53726b3d08433479398f02b4780e7f",
+            "prefix": "UI",
+            "path": "SaveLoadUI",
+            "group": ""
+        },
+        {
+            "guid": "e3b234b4273b7f64ab3f1d9fe425ed23",
+            "prefix": "UI",
+            "path": "SceneTransitionUI",
+            "group": ""
+        },
+        {
+            "guid": "735d6aa767879aa469134858c5b2f0a7",
+            "prefix": "UI",
+            "path": "ScriptNavigatorUI",
+            "group": ""
+        },
+        {
+            "guid": "65c37f59e9b266f468dd5381fdc03fc3",
+            "prefix": "UI",
+            "path": "SettingsUI",
+            "group": ""
+        },
+        {
+            "guid": "f5aae572225ee1b4c96d1a17fc5cb073",
+            "prefix": "UI",
+            "path": "TipsUI",
+            "group": ""
+        },
+        {
+            "guid": "4b121aa1be1b7e04480b452c595ff17a",
+            "prefix": "UI",
+            "path": "TitleUI",
+            "group": ""
+        },
+        {
+            "guid": "dd85ce99288c2f8488447fa511b1c0d6",
+            "prefix": "UI",
+            "path": "ToastUI",
+            "group": ""
+        },
+        {
+            "guid": "bb95f484e341dcd4391a572f22b7d067",
+            "prefix": "UI",
+            "path": "VariableInputUI",
+            "group": ""
+        }
+    ]
+}

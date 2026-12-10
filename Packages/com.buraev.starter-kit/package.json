@@ -1,0 +1,14 @@
+{
+  "name": "com.buraev.starter-kit",
+  "version": "1.0.0",
+  "displayName": "Starter Kit",
+  "unity": "6000.0",
+  "description": "Кнопки, окна, Escape, звук и локализация для нового проекта на Naninovel.",
+  "author": {
+    "name": "Buraev Artyom"
+  },
+  "dependencies": {
+    "com.unity.inputsystem": "1.19.0",
+    "com.unity.ugui": "2.0.0"
+  }
+}

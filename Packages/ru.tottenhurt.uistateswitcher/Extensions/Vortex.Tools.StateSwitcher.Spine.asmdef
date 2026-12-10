@@ -1,0 +1,24 @@
+{
+    "name": "Vortex.Tools.StateSwitcher.Spine",
+    "rootNamespace": "Vortex.Tools.UI.StateSwitcher.Spine",
+    "references": [
+        "Vortex.Tools.StateSwitcher",
+        "spine-unity",
+        "spine-csharp"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [
+        {
+            "name": "com.esotericsoftware.spine.spine-unity",
+            "expression": "",
+            "define": "VORTEX_SPINE"
+        }
+    ],
+    "noEngineReferences": false
+}

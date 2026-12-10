@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f725068bf81e4db44abee391b38e5bc7, type: 3}
+  m_Name: NarrativeSheets
+  m_EditorClassIdentifier: Buraev.NarrativeImport::Buraev.NarrativeImport.NarrativeSheetSettings
+  _documentId: 
+  _sheets: []
+  _languages:
+  - _tag: ru
+    _column: RUSSIAN
+    _isSource: 1
+  - _tag: en
+    _column: ENGLISH
+    _isSource: 0
+  _scenesFolder: Assets/Scenario
+  _translationsFolder: Assets/NaninovelData/Resources/Naninovel/Localization
+  _columns:
+    _key: KEY
+    _scriptName: SCRIPT NAME
+    _description: DESCRIPTION
+    _commands: COMMANDS BEFORE ROW
+    _person: PERSON
+    _emotion: EMOTION
+  _commandPerson: Command
+  _narrator: Narrator
+  _standIns: []
+  _italicPersons: []
+  _fallbackEmotion: Idle
+  _timeoutSeconds: 20

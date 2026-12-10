@@ -1,0 +1,11 @@
+{
+  "name": "com.buraev.narrative-import",
+  "version": "1.0.0",
+  "displayName": "Narrative Import",
+  "description": "Сборка сцен Naninovel и файлов перевода из гугл-таблицы нарратива одной кнопкой в инспекторе настройки. Только для редактора.",
+  "unity": "6000.0",
+  "author": {
+    "name": "Buraev Artyom"
+  },
+  "dependencies": {}
+}

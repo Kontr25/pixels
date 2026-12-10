@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e2176d9246bc11b4ea2d2c4db4728ce1, type: 3}
+  m_Name: Localization
+  m_EditorClassIdentifier: StarterKit.Localization::StarterKit.Localization.GameLocalizationAsset
+  _languages:
+  - _tag: en
+    _nativeName: English
+    _systemLanguage: 10
+    _column: ENGLISH
+    _culture: en-US
+    _fonts: []
+  - _tag: ru
+    _nativeName: "\u0420\u0443\u0441\u0441\u043A\u0438\u0439"
+    _systemLanguage: 30
+    _column: RUSSIAN
+    _culture: ru-RU
+    _fonts: []
+  _sourceLanguage: ru
+  _firstLaunchLanguage: en
+  _languageFileName: language.json
+  _entries: []

@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 56ef7c1292f5c294dadec7f748d6d3d2, type: 3}
+  m_Name: SoundCatalog
+  m_EditorClassIdentifier: StarterKit.Audio::StarterKit.Audio.SoundCatalog
+  _entries:
+  - _key: ui_click
+    _bus: 0
+    _clips:
+    - {fileID: 8300000, guid: 58522965464d63d4da2033e5dc99b5ef, type: 3}
+    - {fileID: 8300000, guid: 2fb286036e02f454fbaca1f437ff0e2e, type: 3}
+    - {fileID: 8300000, guid: 9c09b2acddebbe74c91e8ccdf8bb59c8, type: 3}
+    - {fileID: 8300000, guid: b8073cd28129d0c4ab48fdf5f57c59df, type: 3}
+    - {fileID: 8300000, guid: 2285b999260181f48992edfe53ff5447, type: 3}
+    _pitchRange: {x: 1, y: 1}
+    _volumeRange: {x: 0.3, y: 0.3}
+    _antiRepeat: 2
+  - _key: ui_hover
+    _bus: 0
+    _clips:
+    - {fileID: 8300000, guid: 60fe5cf1fcb4f83478b7c4f014992754, type: 3}
+    - {fileID: 8300000, guid: 7de8f61ab8369ac4b851b1a0d38ca7d2, type: 3}
+    - {fileID: 8300000, guid: 1d77e389e3990bd4eb9258beb1d8c8b4, type: 3}
+    - {fileID: 8300000, guid: bbc6490d71e4b34429072f4bca006486, type: 3}
+    - {fileID: 8300000, guid: 197e441d2a98d0a41b032706048d21af, type: 3}
+    _pitchRange: {x: 1, y: 1}
+    _volumeRange: {x: 0.3, y: 0.3}
+    _antiRepeat: 2
