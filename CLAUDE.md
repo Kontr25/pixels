@@ -16,21 +16,14 @@ does not break these rules (if one exists).
 
 | What | Value |
 |---|---|
-| Project name | `<fill in>` |
-| What the game is, in 2–3 sentences | `<fill in>` |
+| Project name | — (omitted by developer decision) |
+| What the game is | — (omitted by developer decision) |
 | Root namespace (`<Project>` in this file) | `Game` |
 | Code folder (`Assets/<CodeRoot>/` in this file) | `Assets/Code/` |
 | Unity version, color space | 6000.3.12f1, Gamma |
-| Extra packages (Spine…) | Addressables; the rest `<fill in>` |
+| Extra packages (Spine…) | Addressables |
 | Reference layout scenes | `<none yet>` |
-| Sprite export scale from Figma | 2× (default, confirm) |
-
-**First chat in a new project.** While the card holds `<fill in>`: read what the project itself can tell
-(`ProjectSettings/ProjectVersion.txt`, `Packages/manifest.json`, the folders under `Assets/`), ask the developer for
-the rest in one list with suggested answers, and write the answers into the card. Compare the installed packages with
-the stack below and name what is missing; install nothing without the developer's word. Create no new folders, assemblies
-or documents in advance: they appear together with the first node that needs them. This paragraph is deleted once the
-card is full.
+| Sprite export scale from Figma | 2× (confirmed) |
 
 ### Who is who
 
@@ -51,8 +44,9 @@ card is full.
   - `com.buraev.starter-kit` — shared mechanics without any game in them. `StarterKit.UI`: `StateButton`,
     `SelectableStateButton` and its group, `StateSlider`, `ConfirmDialog`, `ErrorDialog`, `EscapeLayer`, `EscapeListener`,
     `VisibilityState`. `StarterKit.Audio`: sounds, music, ambiance, volumes. `StarterKit.Localization`: the dictionary and
-    `LocalizedLabel`. `StarterKit.Novel`: `NovelStartup` starts the dictionary and hands Naninovel the game's language and
-    volumes;
+    `LocalizedLabel`. `StarterKit.Tooltips`: `TooltipController`, `TooltipHost`, `TooltipTrigger`, `TooltipConfig`,
+    extensible `TooltipCatalog`/`TooltipView` and `StandardTooltipView`. `StarterKit.Novel`: `NovelStartup` starts the
+    dictionary and hands Naninovel the game's language and volumes;
   - `com.buraev.narrative-import` — builds Naninovel scenes and their translations from a Google sheet (editor only);
   - assets: prefabs `StateButtonDefault`, `StateButtonWithoutIcon`, `StateSlider`, `Audio`; configs in `_Configs/Audio`,
     `_Configs/Localization` (game texts) and `_Configs/Narrative` (Naninovel scenes);
@@ -62,9 +56,10 @@ card is full.
   `EventSystem`, the `Audio` player, `Startup` (`NovelStartup`, `EscapeListener`, `GameEntry` with the ordered list of scenes), the Naninovel initializer and the
   `Interface` canvas with the menu and the pause. Naninovel
   does not start by itself and has no title or start scripts: the game starts scenes.
-- **Shared packages are edited only in the template project**, never inside a game: `com.buraev.starter-kit`,
-  `com.buraev.narrative-import`, `ru.tottenhurt.uistateswitcher`. A change there raises `version` in `package.json`; a game
-  gets it by replacing the package folder. In a game, if a shared class does not fit, say so and offer options.
+- **`com.buraev.starter-kit` may be extended and improved directly in this project:** reusable, game-agnostic base
+  mechanics go into the package (raising `version` in `package.json`), while game-specific types, prefabs and catalogs
+  stay in the game code. `com.buraev.narrative-import` and `ru.tottenhurt.uistateswitcher` remain read-only here: if a
+  class in them does not fit, say so and offer options.
 
 ---
 

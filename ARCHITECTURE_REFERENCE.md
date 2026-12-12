@@ -24,7 +24,17 @@
 | `Game.Host` | хозяин: что открыто, список сцен, пауза, сохранение | ни на кого | окна, Naninovel |
 | `Game.Novel` | проигрыватель сцен; единственное место с кодом Naninovel | `Game.Host`, Naninovel | окна |
 | `Game.MainMenu` | окна меню и паузы: показывают и сообщают о нажатиях | `StarterKit.UI`, UIStateSwitcher | хозяина, Naninovel |
-| `Game.Entry` | запуск и контроллеры окон | всё перечисленное | на неё не ссылается никто |
+| `Game.Entry` | запуск и контроллеры окон | всё перечисленное, `StarterKit.Tooltips` | на неё не ссылается никто |
+
+### Модуль подсказок (`StarterKit.Tooltips` в пакете `com.buraev.starter-kit`)
+
+- **Назначение:** переносимая MVC-система подсказок при наведении. Ссылается только на `StarterKit.Localization`, `StarterKit.UI`, `Vortex.Tools.StateSwitcher`, `UnityEngine.UI` и `Unity.TextMeshPro`; игровых сборок не знает.
+- **Устройство:**
+  - `TooltipConfig` (`Assets/_Configs/Tooltips/TooltipConfig.asset`) хранит список каталогов всех типов окон, задержку и отступы;
+  - под каждый тип окна — свой каталог (`TooltipCatalog<TEntry, TViewData>` с префабом `TooltipView<TViewData>` и записями); базовый тип `StandardTooltipCatalog` + `StandardTooltipView` (текст и необязательные заголовок/иконка) идёт в пакете; новые типы окон создаются в игре без правок пакета;
+  - `TooltipRegistry` при старте индексирует все каталоги и проверяет уникальность ID;
+  - `TooltipHost` на канвасе `Interface` сцены `Entry` (слоем `Tooltips` под окном `Pause`) саморегистрируется в статическом `TooltipController`; при открытии паузы `PauseController` вызывает `TooltipController.HideAll()`;
+  - `TooltipTrigger` вешается рядом с `StateButton`, `SelectableStateButton` или на любую иконку; у окон подсказок принудительно отключены `blocksRaycasts`, `interactable` и `raycastTarget`.
 
 ## Швы
 

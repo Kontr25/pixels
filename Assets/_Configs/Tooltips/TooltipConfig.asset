@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 274d903f5e776e74da846df93e1dba8e, type: 3}
+  m_Name: TooltipConfig
+  m_EditorClassIdentifier: StarterKit.Tooltips::StarterKit.Tooltips.TooltipConfig
+  _catalogs:
+  - {fileID: 11400000, guid: c7df96d02632597428f3bb7bb6c5fc16, type: 2}
+  _showDelay: 0
+  _anchorOffset: 8
+  _screenPadding: {x: 16, y: 16}

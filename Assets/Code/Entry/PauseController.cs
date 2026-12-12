@@ -1,12 +1,14 @@
 using System;
 using Game.Host;
 using Game.MainMenu;
+using StarterKit.Tooltips;
 using StarterKit.UI;
 
 namespace Game.Entry
 {
     /// <summary>
     /// Контроллер паузы: Escape без открытых окон ставит сцену на паузу, кнопки окна снимают её или возвращают в меню.
+    /// При открытии паузы скрывает активную подсказку.
     /// </summary>
     public sealed class PauseController : IDisposable
     {
@@ -33,7 +35,7 @@ namespace Game.Entry
             _host = host;
             _view = view;
             _escape = escape;
-            _host.PauseChanged += _view.SetVisible;
+            _host.PauseChanged += OnPauseChanged;
             _view.ResumeClicked += Resume;
             _view.ExitClicked += _host.ExitToMenu;
             _escape.Unclaimed += Pause;
@@ -44,10 +46,21 @@ namespace Game.Entry
         /// </summary>
         public void Dispose()
         {
-            _host.PauseChanged -= _view.SetVisible;
+            _host.PauseChanged -= OnPauseChanged;
             _view.ResumeClicked -= Resume;
             _view.ExitClicked -= _host.ExitToMenu;
             _escape.Unclaimed -= Pause;
+        }
+
+        /// <summary>
+        /// Показывает или прячет окно паузы; при открытии паузы гасит активную подсказку.
+        /// </summary>
+        private void OnPauseChanged(bool paused)
+        {
+            if (paused)
+                TooltipController.HideAll();
+
+            _view.SetVisible(paused);
         }
 
         /// <summary>
