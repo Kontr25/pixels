@@ -4,8 +4,8 @@ using UnityEngine;
 namespace Game.Shop
 {
     /// <summary>
-    /// Конфиг одного рабочего дня магазина: расписание гостей, сцена утреннего инструктажа,
-    /// запасные сцены и реплики ухода, имя переменной отказа и параметры баланса.
+    /// Конфиг одного рабочего дня магазина: идентификатор, сцена утреннего инструктажа,
+    /// фиксированные сюжетные и заскриптованные визиты и диапазон числа рядовых гостей из пула биома.
     /// </summary>
     [CreateAssetMenu(menuName = "Game/Shop/Day Config", fileName = "ShopDayConfig")]
     public sealed class ShopDayConfig : ScriptableObject
@@ -23,46 +23,22 @@ namespace Game.Shop
         private string _morningScene;
 
         /// <summary>
-        /// Упорядоченный список визитов дня.
+        /// Список фиксированных сюжетных и заскриптованных визитов этого дня.
         /// </summary>
-        [SerializeField, Tooltip("Очередь визитов дня по порядку.")]
-        private List<DayVisitSlot> _visits = new List<DayVisitSlot>();
+        [SerializeField, Tooltip("Фиксированные сюжетные и заскриптованные визиты этого дня.")]
+        private List<FixedVisitSlot> _fixedVisits = new List<FixedVisitSlot>();
 
         /// <summary>
-        /// Общие запасные сцены ухода при провале обслуживания.
+        /// Минимальное число рядовых гостей, добавляемых из пула биома.
         /// </summary>
-        [SerializeField, Tooltip("Запасные .nani-сцены ухода, если их нет у заказа и у гостя.")]
-        private List<string> _fallbackLeaveScenes = new List<string>();
+        [SerializeField, Min(0), Tooltip("Минимальное число рядовых гостей из пула биома.")]
+        private int _regularMinCount;
 
         /// <summary>
-        /// Общие запасные ключи локализации реплик ухода для панели-заглушки.
+        /// Максимальное число рядовых гостей, добавляемых из пула биома.
         /// </summary>
-        [SerializeField, Tooltip("Запасные ключи локализации недовольных реплик ухода для заглушки.")]
-        private List<string> _fallbackLeaveTextKeys = new List<string>();
-
-        /// <summary>
-        /// Имя булевой переменной отказа от обслуживания в сценариях Naninovel.
-        /// </summary>
-        [SerializeField, Tooltip("Имя булевой переменной сценария, через которую диалог сообщает об отказе.")]
-        private string _refuseVariableName;
-
-        /// <summary>
-        /// Стартовое и максимальное настроение гостя.
-        /// </summary>
-        [SerializeField, Min(1), Tooltip("Стартовое и максимальное настроение гостя (Mood).")]
-        private int _moodMax;
-
-        /// <summary>
-        /// Штраф настроения за одну неверную гипотезу или товар.
-        /// </summary>
-        [SerializeField, Min(1), Tooltip("Сколько Mood снимается за ошибку выбора гипотезы или товара.")]
-        private int _wrongChoiceMoodPenalty;
-
-        /// <summary>
-        /// Множитель базовой награды при идеальном обслуживании (приоритетная гипотеза или товар).
-        /// </summary>
-        [SerializeField, Min(1f), Tooltip("Множитель базовой награды за приоритетный выбор (применяется один раз).")]
-        private float _priorityRewardMultiplier;
+        [SerializeField, Min(0), Tooltip("Максимальное число рядовых гостей из пула биома.")]
+        private int _regularMaxCount;
 
         /// <summary>
         /// Идентификатор дня.
@@ -75,67 +51,35 @@ namespace Game.Shop
         public string MorningScene => _morningScene;
 
         /// <summary>
-        /// Очередь визитов дня.
+        /// Фиксированные визиты дня (сюжетные и заскриптованные).
         /// </summary>
-        public IReadOnlyList<DayVisitSlot> Visits => _visits;
+        public IReadOnlyList<FixedVisitSlot> FixedVisits => _fixedVisits;
 
         /// <summary>
-        /// Общие запасные сцены ухода.
+        /// Минимальное число рядовых гостей из пула биома.
         /// </summary>
-        public IReadOnlyList<string> FallbackLeaveScenes => _fallbackLeaveScenes;
+        public int RegularMinCount => _regularMinCount;
 
         /// <summary>
-        /// Общие запасные ключи реплик ухода.
+        /// Максимальное число рядовых гостей из пула биома.
         /// </summary>
-        public IReadOnlyList<string> FallbackLeaveTextKeys => _fallbackLeaveTextKeys;
+        public int RegularMaxCount => _regularMaxCount;
 
         /// <summary>
-        /// Имя булевой переменной отказа в сценариях.
-        /// </summary>
-        public string RefuseVariableName => _refuseVariableName;
-
-        /// <summary>
-        /// Максимальное настроение гостя.
-        /// </summary>
-        public int MoodMax => _moodMax;
-
-        /// <summary>
-        /// Штраф настроения за ошибку.
-        /// </summary>
-        public int WrongChoiceMoodPenalty => _wrongChoiceMoodPenalty;
-
-        /// <summary>
-        /// Множитель базовой награды при идеальном обслуживании.
-        /// </summary>
-        public float PriorityRewardMultiplier => _priorityRewardMultiplier;
-
-        /// <summary>
-        /// Заполняет поля конфига дня программно (используется при создании ассета и в проверках).
+        /// Заполняет поля конфига дня программно (используется при сборке контента и в автопроверках).
         /// </summary>
         public void Configure(
             string dayId,
             string morningScene,
-            IEnumerable<DayVisitSlot> visits,
-            IEnumerable<string> fallbackLeaveScenes,
-            IEnumerable<string> fallbackLeaveTextKeys,
-            string refuseVariableName,
-            int moodMax,
-            int wrongChoiceMoodPenalty,
-            float priorityRewardMultiplier)
+            IEnumerable<FixedVisitSlot> fixedVisits,
+            int regularMinCount,
+            int regularMaxCount)
         {
-            _dayId = dayId;
+            _dayId = dayId ?? string.Empty;
             _morningScene = morningScene ?? string.Empty;
-            _visits = visits != null ? new List<DayVisitSlot>(visits) : new List<DayVisitSlot>();
-            _fallbackLeaveScenes = fallbackLeaveScenes != null
-                ? new List<string>(fallbackLeaveScenes)
-                : new List<string>();
-            _fallbackLeaveTextKeys = fallbackLeaveTextKeys != null
-                ? new List<string>(fallbackLeaveTextKeys)
-                : new List<string>();
-            _refuseVariableName = refuseVariableName ?? string.Empty;
-            _moodMax = moodMax < 1 ? 1 : moodMax;
-            _wrongChoiceMoodPenalty = wrongChoiceMoodPenalty < 1 ? 1 : wrongChoiceMoodPenalty;
-            _priorityRewardMultiplier = priorityRewardMultiplier < 1f ? 1f : priorityRewardMultiplier;
+            _fixedVisits = fixedVisits != null ? new List<FixedVisitSlot>(fixedVisits) : new List<FixedVisitSlot>();
+            _regularMinCount = regularMinCount < 0 ? 0 : regularMinCount;
+            _regularMaxCount = regularMaxCount < 0 ? 0 : regularMaxCount;
         }
     }
 }

@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2045acc3a29627941a9290ca62b0d81c, type: 3}
+  m_Name: Guest_Scripted
+  m_EditorClassIdentifier: Game.Shop::Game.Shop.GuestAsset
+  _id: scripted_guest
+  _clientType: 1
+  _allowedOrders:
+  - {fileID: 11400000, guid: 37c01144265f3a740bde277877831160, type: 2}
+  _skinIds:
+  - scripted_skin_1
+  _defaultLeaveScenes: []
+  _defaultLeaveTextKeys:
+  - shop.leave.angry.1

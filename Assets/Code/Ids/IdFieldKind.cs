@@ -30,6 +30,16 @@ namespace Game.Ids
         /// <summary>
         /// Ключ рабочего дня магазина.
         /// </summary>
-        Day = 4
+        Day = 4,
+
+        /// <summary>
+        /// Ключ биома кампании.
+        /// </summary>
+        Biome = 5,
+
+        /// <summary>
+        /// Ключ заскриптованного визита кампании.
+        /// </summary>
+        ScriptedVisit = 6
     }
 }

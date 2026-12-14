@@ -14,20 +14,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: Game.Shop::Game.Shop.ShopDayConfig
   _dayId: day_01
   _morningScene: 
-  _visits:
-  - _guestId: orc
-    _fixedOrder: {fileID: 0}
-  - _guestId: mermaid
-    _fixedOrder: {fileID: 0}
-  - _guestId: orc
-    _fixedOrder: {fileID: 0}
-  - _guestId: mermaid
-    _fixedOrder: {fileID: 0}
-  _fallbackLeaveScenes: []
-  _fallbackLeaveTextKeys:
-  - shop.leave.angry.1
-  - shop.leave.angry.2
-  _refuseVariableName: service_refused
-  _moodMax: 100
-  _wrongChoiceMoodPenalty: 25
-  _priorityRewardMultiplier: 2
+  _fixedVisits:
+  - _guestId: scripted_guest
+    _fixedOrder: {fileID: 11400000, guid: 37c01144265f3a740bde277877831160, type: 2}
+    _fixedSkinId: scripted_skin_1
+    _placement: 1
+    _placementIndex: 2
+    _scriptedVisitId: scripted_visit_01
+    _maxRetries: 1
+    _retryWindowDays: 1
+    _postServiceInteractiveId: 
+  _regularMinCount: 2
+  _regularMaxCount: 2

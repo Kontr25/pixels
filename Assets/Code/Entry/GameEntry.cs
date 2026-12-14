@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Game.Host;
 using Game.Ids;
 using Game.MainMenu;
@@ -12,8 +13,8 @@ using UnityEngine;
 namespace Game.Entry
 {
     /// <summary>
-    /// Точка сборки и запуска игры на стартовой сцене: ждёт подъёма Naninovel, собирает хозяина игры,
-    /// подключает разделы данных игрока и связывает хозяина с контроллерами меню, паузы и рабочего дня магазина.
+    /// Точка сборки и запуска игры на стартовой сцене: ждёт подъёма Naninovel, собирает носитель сохранений
+    /// и хозяина игры, подключает разделы игрока и связывает хозяина с контроллерами меню, паузы и кампании.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class GameEntry : MonoBehaviour
@@ -34,9 +35,14 @@ namespace Game.Entry
         [SerializeField] private GuestCatalog _guestCatalog;
 
         /// <summary>
-        /// Конфиг рабочего дня магазина.
+        /// Корневой конфиг кампании (биомы, дни и общие правила обслуживания).
         /// </summary>
-        [SerializeField] private ShopDayConfig _dayConfig;
+        [SerializeField] private CampaignConfig _campaignConfig;
+
+        /// <summary>
+        /// Каталог внешнего вида и названий биомов.
+        /// </summary>
+        [SerializeField] private BiomeLookCatalog _biomeLooks;
 
         /// <summary>
         /// Каталог внешности и имён гостей.
@@ -64,9 +70,49 @@ namespace Game.Entry
         [SerializeField] private PauseView _pause;
 
         /// <summary>
+        /// Окно подтверждения перезаписи сохранения при начале новой игры.
+        /// </summary>
+        [SerializeField] private ConfirmDialog _confirmDialog;
+
+        /// <summary>
+        /// Окно сообщения об ошибке загрузки сохранения или проверки контента.
+        /// </summary>
+        [SerializeField] private ErrorDialog _errorDialog;
+
+        /// <summary>
         /// Слушатель Escape.
         /// </summary>
         [SerializeField] private EscapeListener _escape;
+
+        /// <summary>
+        /// Имя подпапки сохранений внутри <see cref="Application.persistentDataPath"/>.
+        /// </summary>
+        [SerializeField] private string _savesFolderName = "Saves";
+
+        /// <summary>
+        /// Число попыток подмены файла при кратковременной блокировке системой.
+        /// </summary>
+        [SerializeField, Min(1)] private int _saveWriteAttempts = 5;
+
+        /// <summary>
+        /// Пауза между попытками подмены файла в миллисекундах.
+        /// </summary>
+        [SerializeField, Min(0)] private int _saveRetryPauseMilliseconds = 40;
+
+        /// <summary>
+        /// Ключ локализации вопроса подтверждения начала новой игры.
+        /// </summary>
+        [SerializeField] private string _confirmNewGameKey = "ui_confirm_new_game";
+
+        /// <summary>
+        /// Ключ локализации ошибки повреждённого файла сохранения.
+        /// </summary>
+        [SerializeField] private string _errorSaveUnreadableKey = "ui_error_save_unreadable";
+
+        /// <summary>
+        /// Ключ локализации ошибки конфигурации контента.
+        /// </summary>
+        [SerializeField] private string _errorContentInvalidKey = "ui_error_content_invalid";
 
         /// <summary>
         /// Контроллер главного меню.
@@ -79,7 +125,7 @@ namespace Game.Entry
         private PauseController _pauseController;
 
         /// <summary>
-        /// Контроллер рабочего дня магазина.
+        /// Контроллер кампании и рабочего дня магазина.
         /// </summary>
         private ShopDayController _shopDayController;
 
@@ -97,19 +143,26 @@ namespace Game.Entry
                 }
 
                 var player = await NovelScenePlayer.Create(destroyCancellationToken);
-                var host = new GameHost(player, _startingData);
+                var savesFolder = Path.Combine(Application.persistentDataPath, _savesFolderName);
+                var storage = new FilePlayerStateStorage(savesFolder, _saveWriteAttempts, _saveRetryPauseMilliseconds);
+                var host = new GameHost(player, _startingData, storage);
                 host.AttachSection(new ShopNoRepeatSection());
+                host.AttachSection(new ProgressionSection());
 
-                _mainMenuController = new MainMenuController(host, _mainMenu);
+                _mainMenuController = new MainMenuController(host, _mainMenu, _confirmDialog, _confirmNewGameKey);
                 _pauseController = new PauseController(host, _pause, _escape);
                 _shopDayController = new ShopDayController(
                     host,
                     _idCatalog,
                     _guestCatalog,
-                    _dayConfig,
+                    _campaignConfig,
+                    _biomeLooks,
                     _guestLooks,
                     _productLooks,
-                    _shopDaySceneName);
+                    _shopDaySceneName,
+                    _errorDialog,
+                    _errorSaveUnreadableKey,
+                    _errorContentInvalidKey);
             }
             catch (OperationCanceledException)
             {

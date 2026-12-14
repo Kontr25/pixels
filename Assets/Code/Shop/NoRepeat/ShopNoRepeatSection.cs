@@ -17,6 +17,16 @@ namespace Game.Shop
         public const string SectionKey = "shop_no_repeat";
 
         /// <summary>
+        /// Единый ключ колоды типов рядовых гостей кампании.
+        /// </summary>
+        public const string RegularGuestsPoolKey = "regular_guests";
+
+        /// <summary>
+        /// Стартовое плоское состояние раздела для новой игры.
+        /// </summary>
+        private static readonly string EmptyPayload = JsonUtility.ToJson(new PayloadData());
+
+        /// <summary>
         /// Префикс ключа колоды заказов конкретного типа гостя.
         /// </summary>
         private const string GuestOrdersPrefix = "guest_orders:";
@@ -39,7 +49,7 @@ namespace Game.Shop
         /// <summary>
         /// Стартовое состояние раздела для новой игры (пустой набор колод).
         /// </summary>
-        public string StartingPayload => string.Empty;
+        public string StartingPayload => EmptyPayload;
 
         /// <summary>
         /// Текущие состояния колод (только для чтения).

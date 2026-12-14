@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 94403c8486c2f5f4cb023a9327bded60, type: 3}
+  m_Name: CampaignConfig
+  m_EditorClassIdentifier: Game.Shop::Game.Shop.CampaignConfig
+  _biomes:
+  - {fileID: 11400000, guid: 0b0beab7f79f4d749a0c9e5b978aac81, type: 2}
+  - {fileID: 11400000, guid: e30cd1a23de5eb74ca0927bcdb8c3aa3, type: 2}
+  _refuseVariableName: service_refused
+  _moodMax: 100
+  _wrongChoiceMoodPenalty: 25
+  _priorityRewardMultiplier: 2
+  _fallbackLeaveScenes: []
+  _fallbackLeaveTextKeys:
+  - shop.leave.angry.1
+  - shop.leave.angry.2

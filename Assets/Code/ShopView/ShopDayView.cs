@@ -2,13 +2,14 @@ using System;
 using System.Collections.Generic;
 using StarterKit.UI;
 using UnityEngine;
+using UnityEngine.UI;
 using Vortex.Tools.UI.Attributes;
 using Vortex.Tools.UI.StateSwitcher;
 
 namespace Game.ShopView
 {
     /// <summary>
-    /// Корневой вид сцены рабочего дня магазина: координирует HUD, окно гостя и панели фаз дня,
+    /// Корневой вид сцены рабочего дня магазина: координирует HUD, фон биома, окно гостя и панели фаз дня,
     /// переключает активную панель через <see cref="UIStateSwitcher"/> и передаёт нажатия контроллеру.
     /// Не содержит правил игры и не ссылается на модели.
     /// </summary>
@@ -21,13 +22,18 @@ namespace Game.ShopView
         [SerializeField] private CanvasGroup _inputCanvasGroup;
 
         /// <summary>
+        /// Изображение фона магазина для опциональной смены по текущему биому.
+        /// </summary>
+        [SerializeField] private Image _backgroundImage;
+
+        /// <summary>
         /// Переключатель активной панели действий экрана дня.
         /// </summary>
         [StateSwitcher(typeof(ShopPanelMode))]
         [SerializeField] private UIStateSwitcher _panelSwitcher;
 
         /// <summary>
-        /// Верхний HUD валют, счётчика гостей и настроения.
+        /// Верхний HUD биома, дня, валют, счётчика гостей и настроения.
         /// </summary>
         [SerializeField] private ShopHudView _hud;
 
@@ -77,6 +83,11 @@ namespace Game.ShopView
         [SerializeField] private DayEndPanelView _dayEndPanel;
 
         /// <summary>
+        /// Каталог внешнего вида и названий биомов.
+        /// </summary>
+        private BiomeLookCatalog _biomeLooks;
+
+        /// <summary>
         /// Каталог внешности и имён гостей.
         /// </summary>
         private GuestLookCatalog _guestLooks;
@@ -85,6 +96,16 @@ namespace Game.ShopView
         /// Каталог внешности и подсказок товаров.
         /// </summary>
         private ProductLookCatalog _productLooks;
+
+        /// <summary>
+        /// Исходный спрайт фона сцены на случай, если у биома не задан отдельный фон.
+        /// </summary>
+        private Sprite _defaultBackgroundSprite;
+
+        /// <summary>
+        /// Запоминался ли исходный спрайт фона сцены.
+        /// </summary>
+        private bool _defaultBackgroundCaptured;
 
         /// <summary>
         /// Подготовлен ли экран и подписан ли на дочерние панели.
@@ -142,9 +163,9 @@ namespace Game.ShopView
         public event Action ReactionContinueClicked;
 
         /// <summary>
-        /// Нажата кнопка «Начать день заново» на экране конца дня.
+        /// Нажата кнопка перехода к следующему дню или следующему биому на экране конца дня.
         /// </summary>
-        public event Action RestartDayClicked;
+        public event Action ContinueNextDayClicked;
 
         /// <summary>
         /// Нажата кнопка «В главное меню» на экране конца дня.
@@ -154,16 +175,27 @@ namespace Game.ShopView
         /// <summary>
         /// Передаёт каталоги вида, подготавливает все дочерние панели и подписывается на их события.
         /// </summary>
-        public void Prepare(GuestLookCatalog guestLooks, ProductLookCatalog productLooks)
+        public void Prepare(
+            BiomeLookCatalog biomeLooks,
+            GuestLookCatalog guestLooks,
+            ProductLookCatalog productLooks)
         {
+            _biomeLooks = biomeLooks;
             _guestLooks = guestLooks;
             _productLooks = productLooks;
+
+            if (!_defaultBackgroundCaptured && _backgroundImage != null)
+            {
+                _defaultBackgroundSprite = _backgroundImage.sprite;
+                _defaultBackgroundCaptured = true;
+            }
 
             if (_prepared)
                 return;
 
             _prepared = true;
 
+            _hud?.Prepare();
             _guestWindow?.Prepare();
             _dialogStub?.Prepare();
             _hypothesisPanel?.Prepare();
@@ -204,7 +236,7 @@ namespace Game.ShopView
 
             if (_dayEndPanel != null)
             {
-                _dayEndPanel.RestartDayClicked += OnRestartDayClicked;
+                _dayEndPanel.ContinueNextDayClicked += OnContinueNextDayClicked;
                 _dayEndPanel.ExitToMenuClicked += OnExitToMenuClicked;
             }
         }
@@ -260,12 +292,13 @@ namespace Game.ShopView
 
             if (_dayEndPanel != null)
             {
-                _dayEndPanel.RestartDayClicked -= OnRestartDayClicked;
+                _dayEndPanel.ContinueNextDayClicked -= OnContinueNextDayClicked;
                 _dayEndPanel.ExitToMenuClicked -= OnExitToMenuClicked;
                 _dayEndPanel.DisposeView();
             }
 
             _guestWindow?.DisposeView();
+            _hud?.DisposeView();
         }
 
         /// <summary>
@@ -278,6 +311,26 @@ namespace Game.ShopView
 
             _inputCanvasGroup.interactable = !blocked;
             _inputCanvasGroup.blocksRaycasts = !blocked;
+        }
+
+        /// <summary>
+        /// Обновляет название биома, номер дня в HUD и опциональный фон магазина по ключу биома.
+        /// </summary>
+        public void SetBiomeAndDay(string biomeId, int dayNumber, int totalDaysInBiome)
+        {
+            var nameKey = biomeId ?? string.Empty;
+            Sprite background = null;
+
+            if (_biomeLooks != null && _biomeLooks.TryGetBiome(biomeId, out var entry))
+            {
+                nameKey = entry.DisplayNameKey;
+                background = entry.BackgroundSprite;
+            }
+
+            _hud?.SetProgress(nameKey, dayNumber, totalDaysInBiome);
+
+            if (_backgroundImage != null)
+                _backgroundImage.sprite = background != null ? background : _defaultBackgroundSprite;
         }
 
         /// <summary>
@@ -481,9 +534,9 @@ namespace Game.ShopView
         private void OnReactionContinueClicked() => ReactionContinueClicked?.Invoke();
 
         /// <summary>
-        /// Пробрасывает нажатие «Начать день заново».
+        /// Пробрасывает нажатие перехода к следующему дню или биому.
         /// </summary>
-        private void OnRestartDayClicked() => RestartDayClicked?.Invoke();
+        private void OnContinueNextDayClicked() => ContinueNextDayClicked?.Invoke();
 
         /// <summary>
         /// Пробрасывает нажатие «В главное меню».

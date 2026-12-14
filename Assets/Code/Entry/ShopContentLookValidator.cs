@@ -7,23 +7,36 @@ using Game.ShopView;
 namespace Game.Entry
 {
     /// <summary>
-    /// Полная проверка готовности контента рабочего дня: объединяет проверку правил из <see cref="ShopContentValidator"/>
-    /// со сверкой каталогов внешнего вида <see cref="GuestLookCatalog"/> и <see cref="ProductLookCatalog"/>.
+    /// Полная проверка готовности контента кампании: объединяет проверку правил из <see cref="ShopContentValidator"/>
+    /// со сверкой каталогов внешнего вида <see cref="BiomeLookCatalog"/>, <see cref="GuestLookCatalog"/>
+    /// и <see cref="ProductLookCatalog"/>.
     /// </summary>
     public static class ShopContentLookValidator
     {
         /// <summary>
-        /// Проверяет весь участвующий контент дня и возвращает полный список ошибок. Пустой список — контент готов.
+        /// Проверяет весь контент кампании и каталоги вида и возвращает полный список ошибок.
+        /// Пустой список означает, что кампания готова к запуску.
         /// </summary>
-        public static List<string> Validate(
+        public static List<string> ValidateCampaign(
             IdCatalog idCatalog,
             GuestCatalog guestCatalog,
-            ShopDayConfig dayConfig,
+            CampaignConfig campaignConfig,
+            BiomeLookCatalog biomeLooks,
             GuestLookCatalog guestLooks,
             ProductLookCatalog productLooks)
         {
-            var result = ShopContentValidator.Validate(idCatalog, guestCatalog, dayConfig);
+            var result = ShopContentValidator.Validate(idCatalog, guestCatalog, campaignConfig);
             var problems = new List<string>(result.Problems);
+
+            if (biomeLooks == null)
+            {
+                problems.Add("Не задан каталог вида биомов (BiomeLookCatalog).");
+            }
+            else
+            {
+                biomeLooks.CollectProblems(problems);
+                ValidateBiomeCoverage(result.ParticipatingBiomeIds, biomeLooks, problems);
+            }
 
             if (guestLooks == null)
             {
@@ -57,7 +70,7 @@ namespace Game.Entry
                 return string.Empty;
 
             var builder = new StringBuilder();
-            builder.Append("Запуск рабочего дня отменён — найдены ошибки настройки контента (")
+            builder.Append("Запуск кампании отменён — найдены ошибки настройки контента (")
                 .Append(problems.Count).Append("):");
 
             for (var index = 0; index < problems.Count; index++)
@@ -67,7 +80,30 @@ namespace Game.Entry
         }
 
         /// <summary>
-        /// Проверяет наличие полных записей внешности и имени для всех участвующих гостей и скинов дня.
+        /// Проверяет наличие записей и ключей названий в каталоге биомов для всех биомов кампании.
+        /// </summary>
+        private static void ValidateBiomeCoverage(
+            IReadOnlyCollection<string> biomeIds,
+            BiomeLookCatalog biomeLooks,
+            List<string> problems)
+        {
+            foreach (var biomeId in biomeIds)
+            {
+                if (!biomeLooks.TryGetBiome(biomeId, out var entry))
+                {
+                    problems.Add(
+                        $"BiomeLookCatalog '{biomeLooks.name}': нет записи внешнего вида для биома '{biomeId}'.");
+                    continue;
+                }
+
+                if (string.IsNullOrWhiteSpace(entry.DisplayNameKey))
+                    problems.Add(
+                        $"BiomeLookCatalog '{biomeLooks.name}': у биома '{biomeId}' пустой ключ названия.");
+            }
+        }
+
+        /// <summary>
+        /// Проверяет наличие полных записей внешности и имени для всех участвующих гостей и скинов кампании.
         /// </summary>
         private static void ValidateGuestSkinsCoverage(
             IReadOnlyDictionary<string, HashSet<string>> guestSkins,
@@ -99,7 +135,7 @@ namespace Game.Entry
         }
 
         /// <summary>
-        /// Проверяет наличие полных записей вида и подсказки для всех участвующих товаров дня.
+        /// Проверяет наличие полных записей вида и подсказки для всех участвующих товаров кампании.
         /// </summary>
         private static void ValidateProductCoverage(
             IReadOnlyCollection<string> productIds,

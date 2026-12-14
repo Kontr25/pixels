@@ -17,6 +17,8 @@ MonoBehaviour:
     _ids:
     - orc
     - mermaid
+    - scripted_guest
+    - story_guest
   - _name: Products
     _ids:
     - whip
@@ -34,9 +36,21 @@ MonoBehaviour:
     - orc_skin_2
     - mermaid_skin_1
     - mermaid_skin_2
+    - scripted_skin_1
+    - story_skin_1
   - _name: Days
     _ids:
     - day_01
+    - day_02
+    - day_03
+    - day_04
+  - _name: Biomes
+    _ids:
+    - biome_01
+    - biome_02
+  - _name: ScriptedVisits
+    _ids:
+    - scripted_visit_01
   _bindings:
   - _field: 0
     _categories:
@@ -53,3 +67,9 @@ MonoBehaviour:
   - _field: 4
     _categories:
     - Days
+  - _field: 5
+    _categories:
+    - Biomes
+  - _field: 6
+    _categories:
+    - ScriptedVisits

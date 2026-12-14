@@ -1,7 +1,7 @@
 namespace Game.ShopView
 {
     /// <summary>
-    /// Итоговые числа рабочего дня для отображения на экране конца дня.
+    /// Итоговые числа и режим экрана завершения рабочего дня.
     /// </summary>
     public readonly struct DaySummaryViewData
     {
@@ -13,13 +13,15 @@ namespace Game.ShopView
             int refusedCount,
             int failedCount,
             int totalCoinsDelta,
-            int totalLustDelta)
+            int totalLustDelta,
+            DayEndMode mode)
         {
             ServedCount = servedCount;
             RefusedCount = refusedCount;
             FailedCount = failedCount;
             TotalCoinsDelta = totalCoinsDelta;
             TotalLustDelta = totalLustDelta;
+            Mode = mode;
         }
 
         /// <summary>
@@ -46,5 +48,10 @@ namespace Game.ShopView
         /// Суммарное изменение похоти за день.
         /// </summary>
         public int TotalLustDelta { get; }
+
+        /// <summary>
+        /// Режим перехода после завершённого дня.
+        /// </summary>
+        public DayEndMode Mode { get; }
     }
 }

@@ -5,28 +5,64 @@ namespace Game.Shop
 {
     /// <summary>
     /// Живое состояние одного запущенного рабочего дня магазина: текущая фаза, очередь визитов
-    /// и накопленная статистика для экрана итогов дня.
+    /// и накопленная статистика. Поддерживает как старт нового дня, так и восстановление из спокойной точки.
     /// </summary>
     public sealed class ShopDaySession
     {
         /// <summary>
-        /// Подготовленная очередь визитов этого дня.
+        /// Очередь оставшихся (или всех при новом дне) визитов этого дня.
         /// </summary>
         private readonly List<PlannedVisit> _visits;
 
         /// <summary>
-        /// Создаёт сессию дня для подготовленной непустой очереди визитов. Начинается с утреннего инструктажа.
+        /// Число визитов, уже завершённых до восстановленной части очереди.
+        /// </summary>
+        private readonly int _completedOffset;
+
+        /// <summary>
+        /// Индекс текущего визита внутри <see cref="_visits"/> (−1 до вызова первого оставшегося гостя).
+        /// </summary>
+        private int _localVisitIndex;
+
+        /// <summary>
+        /// Создаёт новую сессию дня для подготовленной непустой очереди визитов. Начинается с утреннего инструктажа.
         /// </summary>
         public ShopDaySession(ShopDayConfig dayConfig, IReadOnlyList<PlannedVisit> visits)
+            : this(dayConfig, visits, ShopDayPhase.MorningBriefing, 0, 0, 0, 0, 0, 0)
+        {
+        }
+
+        /// <summary>
+        /// Создаёт сессию дня с заданной начальной фазой, смещением уже завершённых визитов и статистикой.
+        /// </summary>
+        public ShopDaySession(
+            ShopDayConfig dayConfig,
+            IReadOnlyList<PlannedVisit> remainingVisits,
+            ShopDayPhase initialPhase,
+            int completedVisitsCount,
+            int servedCount,
+            int refusedCount,
+            int failedCount,
+            int totalCoinsDelta,
+            int totalLustDelta)
         {
             DayConfig = dayConfig != null ? dayConfig : throw new ArgumentNullException(nameof(dayConfig));
 
-            if (visits == null || visits.Count == 0)
-                throw new ArgumentException("Очередь визитов рабочего дня не может быть пустой.", nameof(visits));
+            if (remainingVisits == null)
+                throw new ArgumentNullException(nameof(remainingVisits));
 
-            _visits = new List<PlannedVisit>(visits);
-            CurrentVisitIndex = -1;
-            Phase = ShopDayPhase.MorningBriefing;
+            if (initialPhase != ShopDayPhase.DayEnd && remainingVisits.Count == 0)
+                throw new ArgumentException("Очередь визитов активного рабочего дня не может быть пустой.", nameof(remainingVisits));
+
+            _visits = new List<PlannedVisit>(remainingVisits);
+            _completedOffset = completedVisitsCount < 0 ? 0 : completedVisitsCount;
+            _localVisitIndex = -1;
+            Phase = initialPhase;
+            ServedCount = servedCount < 0 ? 0 : servedCount;
+            RefusedCount = refusedCount < 0 ? 0 : refusedCount;
+            FailedCount = failedCount < 0 ? 0 : failedCount;
+            TotalCoinsDelta = totalCoinsDelta;
+            TotalLustDelta = totalLustDelta;
         }
 
         /// <summary>
@@ -45,30 +81,30 @@ namespace Game.Shop
         public ShopDayPhase Phase { get; private set; }
 
         /// <summary>
-        /// Очередь визитов этого дня.
+        /// Очередь визитов текущей сессии.
         /// </summary>
         public IReadOnlyList<PlannedVisit> Visits => _visits;
 
         /// <summary>
-        /// Индекс текущего визита (−1 до прихода первого гостя).
+        /// Сквозной 0-based индекс текущего или последнего завершённого визита (−1 до прихода первого гостя).
         /// </summary>
-        public int CurrentVisitIndex { get; private set; }
+        public int CurrentVisitIndex => _completedOffset + _localVisitIndex;
 
         /// <summary>
-        /// Общее число визитов в дне.
+        /// Общее число визитов в дне с учётом уже завершённых до восстановления.
         /// </summary>
-        public int TotalVisits => _visits.Count;
+        public int TotalVisits => _completedOffset + _visits.Count;
 
         /// <summary>
         /// Остались ли ещё не обслуженные гости в очереди дня.
         /// </summary>
-        public bool HasNextVisit => CurrentVisitIndex + 1 < _visits.Count;
+        public bool HasNextVisit => _localVisitIndex + 1 < _visits.Count;
 
         /// <summary>
-        /// Текущий визит или пусто, если день ещё до первого гостя.
+        /// Текущий визит или пусто, если день ещё до вызова очередного гостя.
         /// </summary>
         public PlannedVisit CurrentVisit =>
-            CurrentVisitIndex >= 0 && CurrentVisitIndex < _visits.Count ? _visits[CurrentVisitIndex] : null;
+            _localVisitIndex >= 0 && _localVisitIndex < _visits.Count ? _visits[_localVisitIndex] : null;
 
         /// <summary>
         /// Сколько гостей успешно обслужено за день.
@@ -117,8 +153,8 @@ namespace Game.Shop
             if (Phase != ShopDayPhase.FreeTime || !HasNextVisit)
                 return false;
 
-            CurrentVisitIndex++;
-            visit = _visits[CurrentVisitIndex];
+            _localVisitIndex++;
+            visit = _visits[_localVisitIndex];
             Phase = ShopDayPhase.ServingGuest;
             Changed?.Invoke();
             return true;

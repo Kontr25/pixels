@@ -98,7 +98,12 @@ namespace Game.Tools.Inspector
             Add(table, "Game.Shop.GuestAsset", "_id", IdFieldKind.Guest);
             Add(table, "Game.Shop.GuestAsset", "_skinIds", IdFieldKind.GuestSkin);
             Add(table, "Game.Shop.ShopDayConfig", "_dayId", IdFieldKind.Day);
-            Add(table, "Game.Shop.DayVisitSlot", "_guestId", IdFieldKind.Guest);
+            Add(table, "Game.Shop.BiomeConfig", "_biomeId", IdFieldKind.Biome);
+            Add(table, "Game.Shop.BiomeConfig", "_regularGuestIds", IdFieldKind.Guest);
+            Add(table, "Game.Shop.FixedVisitSlot", "_guestId", IdFieldKind.Guest);
+            Add(table, "Game.Shop.FixedVisitSlot", "_fixedSkinId", IdFieldKind.GuestSkin);
+            Add(table, "Game.Shop.FixedVisitSlot", "_scriptedVisitId", IdFieldKind.ScriptedVisit);
+            Add(table, "Game.ShopView.BiomeLookEntry", "_biomeId", IdFieldKind.Biome);
             Add(table, "Game.ShopView.ProductLookEntry", "_id", IdFieldKind.Product);
             Add(table, "Game.ShopView.GuestLookEntry", "_guestId", IdFieldKind.Guest);
             Add(table, "Game.ShopView.GuestSkinLook", "_skinId", IdFieldKind.GuestSkin);

@@ -6,7 +6,7 @@ namespace Game.ShopView
     /// Вспомогательное чтение локализованных строк для экрана магазина с безопасным возвратом ключа,
     /// пока словарь не собран или ключ ещё не импортирован из Google-таблицы.
     /// </summary>
-    internal static class ShopLocalization
+    public static class ShopLocalization
     {
         /// <summary>
         /// Возвращает перевод по ключу из <see cref="TextDictionary"/> или сам ключ, если перевод ещё не загружен.

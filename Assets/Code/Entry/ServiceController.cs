@@ -41,12 +41,12 @@ namespace Game.Entry
         /// </summary>
         public async Awaitable<ServiceOutcome> RunVisitAsync(
             PlannedVisit visit,
-            ShopDayConfig dayConfig,
+            CampaignConfig campaignConfig,
             ShopDayView view,
             ICraftMode craftMode,
             CancellationToken cancellationToken)
         {
-            var session = new ServiceSession(visit.Order, visit.Guest, dayConfig, _random);
+            var session = new ServiceSession(visit.Order, visit.Guest, campaignConfig, _random);
 
             void SyncMood()
             {
@@ -60,7 +60,7 @@ namespace Game.Entry
 
             try
             {
-                if (!await RunDialogAsync(session, visit, dayConfig, view, cancellationToken))
+                if (!await RunDialogAsync(session, visit, campaignConfig, view, cancellationToken))
                     return null;
 
                 if (session.Phase == ServicePhase.Refused)
@@ -102,12 +102,12 @@ namespace Game.Entry
         private async Awaitable<bool> RunDialogAsync(
             ServiceSession session,
             PlannedVisit visit,
-            ShopDayConfig dayConfig,
+            CampaignConfig campaignConfig,
             ShopDayView view,
             CancellationToken cancellationToken)
         {
             _host.WriteSceneVariable(new SceneVariable(
-                dayConfig.RefuseVariableName,
+                campaignConfig.RefuseVariableName,
                 SceneVariableKind.Flag,
                 bool.FalseString));
 
@@ -119,7 +119,7 @@ namespace Game.Entry
                 if (!completed || cancellationToken.IsCancellationRequested)
                     return false;
 
-                var refused = ReadRefuseFlag(dayConfig.RefuseVariableName);
+                var refused = ReadRefuseFlag(campaignConfig.RefuseVariableName);
                 session.CompleteDialog(refused);
                 return true;
             }

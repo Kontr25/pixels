@@ -10,9 +10,9 @@ namespace Game.Shop
     public sealed class ServiceSession
     {
         /// <summary>
-        /// Конфиг текущего рабочего дня (параметры настроения, штрафа и множителя награды).
+        /// Корневой конфиг кампании (параметры настроения, штрафа, множителя награды и запасных уходов).
         /// </summary>
-        private readonly ShopDayConfig _dayConfig;
+        private readonly CampaignConfig _campaignConfig;
 
         /// <summary>
         /// Генератор случайных чисел для выбора сцены или реплики ухода.
@@ -30,15 +30,15 @@ namespace Game.Shop
         private readonly HashSet<int> _rejectedProductIndices = new HashSet<int>();
 
         /// <summary>
-        /// Создаёт сессию обслуживания для указанного заказа, гостя и конфига дня.
+        /// Создаёт сессию обслуживания для указанного заказа, гостя и конфига кампании.
         /// </summary>
-        public ServiceSession(OrderAsset order, GuestAsset guest, ShopDayConfig dayConfig, Random random = null)
+        public ServiceSession(OrderAsset order, GuestAsset guest, CampaignConfig campaignConfig, Random random = null)
         {
             Order = order != null ? order : throw new ArgumentNullException(nameof(order));
             Guest = guest != null ? guest : throw new ArgumentNullException(nameof(guest));
-            _dayConfig = dayConfig != null ? dayConfig : throw new ArgumentNullException(nameof(dayConfig));
+            _campaignConfig = campaignConfig != null ? campaignConfig : throw new ArgumentNullException(nameof(campaignConfig));
             _random = random ?? new Random();
-            MoodMax = _dayConfig.MoodMax;
+            MoodMax = _campaignConfig.MoodMax;
             Mood = MoodMax;
             Phase = ServicePhase.Dialog;
             SelectedHypothesisIndex = -1;
@@ -240,7 +240,7 @@ namespace Game.Shop
 
             var isIdeal = ChosenHypothesis.Role == DeductionOptionRole.Priority
                 || ChosenProductOption.Role == DeductionOptionRole.Priority;
-            var multiplier = isIdeal ? (double)_dayConfig.PriorityRewardMultiplier : 1d;
+            var multiplier = isIdeal ? (double)_campaignConfig.PriorityRewardMultiplier : 1d;
             var coins = (int)Math.Round(ChosenProductOption.CoinsReward * multiplier, MidpointRounding.AwayFromZero);
             var lust = (int)Math.Round(ChosenProductOption.LustReward * multiplier, MidpointRounding.AwayFromZero);
 
@@ -277,7 +277,7 @@ namespace Game.Shop
         /// </summary>
         private void ApplyWrongChoicePenalty()
         {
-            Mood = Math.Max(0, Mood - _dayConfig.WrongChoiceMoodPenalty);
+            Mood = Math.Max(0, Mood - _campaignConfig.WrongChoiceMoodPenalty);
 
             if (Mood == 0)
                 EnterFailureReaction(ServiceResultKind.FailedMood);
@@ -291,9 +291,9 @@ namespace Game.Shop
             var leaveScene = PickRandomNonEmpty(
                 Order.LeaveScenes,
                 Guest.DefaultLeaveScenes,
-                _dayConfig.FallbackLeaveScenes);
+                _campaignConfig.FallbackLeaveScenes);
             var leaveTextKey = string.IsNullOrEmpty(leaveScene)
-                ? PickRandomNonEmpty(Guest.DefaultLeaveTextKeys, _dayConfig.FallbackLeaveTextKeys)
+                ? PickRandomNonEmpty(Guest.DefaultLeaveTextKeys, _campaignConfig.FallbackLeaveTextKeys)
                 : string.Empty;
 
             Outcome = new ServiceOutcome(

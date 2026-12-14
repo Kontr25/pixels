@@ -3,14 +3,25 @@ using System.Globalization;
 using StarterKit.UI;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Serialization;
+using Vortex.Tools.UI.Attributes;
+using Vortex.Tools.UI.StateSwitcher;
 
 namespace Game.ShopView
 {
     /// <summary>
-    /// Панель итогов рабочего дня: числовые показатели дня и кнопки перезапуска дня или выхода в меню.
+    /// Панель итогов рабочего дня: числовые показатели дня, переключение режима окончания
+    /// («Следующий день» / «Следующий биом» / «Кампания пройдена») через <see cref="UIStateSwitcher"/>
+    /// и кнопки перехода вперёд или выхода в главное меню.
     /// </summary>
     public sealed class DayEndPanelView : MonoBehaviour
     {
+        /// <summary>
+        /// Переключатель режима экрана итогов дня (заголовки, подпись и видимость кнопки перехода вперёд).
+        /// </summary>
+        [StateSwitcher(typeof(DayEndMode))]
+        [SerializeField] private UIStateSwitcher _modeSwitcher;
+
         /// <summary>
         /// Число успешно обслуженных гостей.
         /// </summary>
@@ -37,9 +48,10 @@ namespace Game.ShopView
         [SerializeField] private TMP_Text _lustDeltaText;
 
         /// <summary>
-        /// Кнопка «Начать день заново».
+        /// Кнопка перехода вперёд («Следующий день» или «Следующий биом»).
         /// </summary>
-        [SerializeField] private StateButton _restartDayButton;
+        [FormerlySerializedAs("_restartDayButton")]
+        [SerializeField] private StateButton _nextButton;
 
         /// <summary>
         /// Кнопка «В главное меню».
@@ -52,9 +64,9 @@ namespace Game.ShopView
         private bool _prepared;
 
         /// <summary>
-        /// Игрок нажал «Начать день заново».
+        /// Игрок нажал кнопку перехода на следующий день или следующий биом.
         /// </summary>
-        public event Action RestartDayClicked;
+        public event Action ContinueNextDayClicked;
 
         /// <summary>
         /// Игрок нажал «В главное меню».
@@ -71,8 +83,8 @@ namespace Game.ShopView
 
             _prepared = true;
 
-            if (_restartDayButton != null)
-                _restartDayButton.Clicked += OnRestartClicked;
+            if (_nextButton != null)
+                _nextButton.Clicked += OnNextClicked;
 
             if (_toMenuButton != null)
                 _toMenuButton.Clicked += OnExitClicked;
@@ -88,18 +100,21 @@ namespace Game.ShopView
 
             _prepared = false;
 
-            if (_restartDayButton != null)
-                _restartDayButton.Clicked -= OnRestartClicked;
+            if (_nextButton != null)
+                _nextButton.Clicked -= OnNextClicked;
 
             if (_toMenuButton != null)
                 _toMenuButton.Clicked -= OnExitClicked;
         }
 
         /// <summary>
-        /// Заполняет числовые поля статистики завершённого рабочего дня.
+        /// Заполняет числовые поля статистики завершённого рабочего дня и выставляет режим экрана.
         /// </summary>
         public void Bind(DaySummaryViewData summary)
         {
+            if (_modeSwitcher != null)
+                _modeSwitcher.Set(summary.Mode);
+
             if (_servedValueText != null)
                 _servedValueText.text = summary.ServedCount.ToString(CultureInfo.InvariantCulture);
 
@@ -127,11 +142,11 @@ namespace Game.ShopView
         }
 
         /// <summary>
-        /// Сообщает о нажатии «Начать день заново».
+        /// Сообщает о нажатии кнопки перехода вперёд.
         /// </summary>
-        private void OnRestartClicked(StateButton button)
+        private void OnNextClicked(StateButton button)
         {
-            RestartDayClicked?.Invoke();
+            ContinueNextDayClicked?.Invoke();
         }
 
         /// <summary>

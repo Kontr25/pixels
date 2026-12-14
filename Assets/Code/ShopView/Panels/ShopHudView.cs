@@ -1,4 +1,5 @@
 using System.Globalization;
+using StarterKit.Localization;
 using StarterKit.UI;
 using TMPro;
 using UnityEngine;
@@ -9,10 +10,26 @@ using Vortex.Tools.UI.StateSwitcher;
 namespace Game.ShopView
 {
     /// <summary>
-    /// Верхний HUD экрана рабочего дня: отображает текущие монеты, похоть, счётчик гостей и настроение гостя.
+    /// Верхний HUD экрана рабочего дня: отображает текущий биом и номер дня, монеты, похоть,
+    /// счётчик гостей и настроение гостя.
     /// </summary>
     public sealed class ShopHudView : MonoBehaviour
     {
+        /// <summary>
+        /// Поле названия текущего биома.
+        /// </summary>
+        [SerializeField] private TMP_Text _biomeNameText;
+
+        /// <summary>
+        /// Числовое поле текущего 1-based номера дня в биоме.
+        /// </summary>
+        [SerializeField] private TMP_Text _dayNumberText;
+
+        /// <summary>
+        /// Числовое поле общего числа дней в текущем биоме.
+        /// </summary>
+        [SerializeField] private TMP_Text _biomeDaysTotalText;
+
         /// <summary>
         /// Числовое поле монет игрока.
         /// </summary>
@@ -43,6 +60,55 @@ namespace Game.ShopView
         /// Полоса заполнения шкалы настроения гостя.
         /// </summary>
         [SerializeField] private Image _moodFillImage;
+
+        /// <summary>
+        /// Текущий ключ локализации названия биома для обновления при смене языка.
+        /// </summary>
+        private string _currentBiomeNameKey = string.Empty;
+
+        /// <summary>
+        /// Подписан ли HUD на смену языка словаря.
+        /// </summary>
+        private bool _prepared;
+
+        /// <summary>
+        /// Подписывается на смену языка для обновления названия биома.
+        /// </summary>
+        public void Prepare()
+        {
+            if (_prepared)
+                return;
+
+            _prepared = true;
+            TextDictionary.LanguageChanged += RefreshBiomeName;
+        }
+
+        /// <summary>
+        /// Снимает подписку на смену языка.
+        /// </summary>
+        public void DisposeView()
+        {
+            if (!_prepared)
+                return;
+
+            _prepared = false;
+            TextDictionary.LanguageChanged -= RefreshBiomeName;
+        }
+
+        /// <summary>
+        /// Обновляет отображение названия текущего биома, номера дня (с 1) и числа дней в биоме.
+        /// </summary>
+        public void SetProgress(string biomeNameKey, int dayNumber, int totalDaysInBiome)
+        {
+            _currentBiomeNameKey = biomeNameKey ?? string.Empty;
+            RefreshBiomeName();
+
+            if (_dayNumberText != null)
+                _dayNumberText.text = dayNumber.ToString(CultureInfo.InvariantCulture);
+
+            if (_biomeDaysTotalText != null)
+                _biomeDaysTotalText.text = totalDaysInBiome.ToString(CultureInfo.InvariantCulture);
+        }
 
         /// <summary>
         /// Обновляет отображение монет и похоти игрока.
@@ -87,6 +153,23 @@ namespace Game.ShopView
         {
             if (_moodVisibilitySwitcher != null)
                 _moodVisibilitySwitcher.Set(VisibilityState.Hidden);
+        }
+
+        /// <summary>
+        /// Переводит и выставляет название текущего биома из словаря локализации.
+        /// </summary>
+        private void RefreshBiomeName()
+        {
+            if (_biomeNameText != null)
+                _biomeNameText.text = ShopLocalization.Resolve(_currentBiomeNameKey);
+        }
+
+        /// <summary>
+        /// Гарантирует снятие подписки при уничтожении объекта.
+        /// </summary>
+        private void OnDestroy()
+        {
+            DisposeView();
         }
     }
 }

@@ -5,8 +5,9 @@ using Game.Ids;
 namespace Game.Shop
 {
     /// <summary>
-    /// Валидатор готовности контента рабочего дня магазина: собирает все ошибки конфигурации до старта дня
-    /// (справочник ключей, расписание, гости, заказы, гипотезы, товары и источники реплик ухода).
+    /// Валидатор готовности контента кампании: собирает все ошибки конфигурации до старта игры
+    /// (справочник ключей, кампания, биомы, дни, пулы рядовых, сюжетные и заскриптованные визиты,
+    /// гости, заказы, гипотезы, товары и источники реплик ухода).
     /// </summary>
     public static class ShopContentValidator
     {
@@ -31,15 +32,16 @@ namespace Game.Shop
         private const int MaxProducts = 6;
 
         /// <summary>
-        /// Выполняет полную проверку контента дня и возвращает список всех проблем вместе со списками
+        /// Выполняет полную проверку контента кампании и возвращает список всех проблем вместе с множествами
         /// задействованных идентификаторов для сверки с каталогами вида.
         /// </summary>
         public static ShopContentValidationResult Validate(
             IdCatalog idCatalog,
             GuestCatalog guestCatalog,
-            ShopDayConfig dayConfig)
+            CampaignConfig campaignConfig)
         {
             var problems = new List<string>();
+            var biomeIds = new HashSet<string>(StringComparer.Ordinal);
             var guestSkins = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
             var productIds = new HashSet<string>(StringComparer.Ordinal);
 
@@ -63,14 +65,14 @@ namespace Game.Shop
             if (guestCatalog == null)
                 problems.Add("Не задан каталог гостей (GuestCatalog).");
 
-            if (dayConfig == null)
-                problems.Add("Не задан конфиг рабочего дня (ShopDayConfig).");
+            if (campaignConfig == null)
+                problems.Add("Не задан конфиг кампании (CampaignConfig).");
 
             if (guestCatalog != null)
                 ValidateGuestCatalog(guestCatalog, idCheck, problems);
 
-            if (dayConfig != null)
-                ValidateDayConfig(dayConfig, guestCatalog, idCheck, problems, guestSkins, productIds);
+            if (campaignConfig != null)
+                ValidateCampaignConfig(campaignConfig, guestCatalog, idCheck, problems, biomeIds, guestSkins, productIds);
 
             if (idCheck != null && idCheck.HasProblems)
             {
@@ -78,7 +80,7 @@ namespace Game.Shop
                     problems.Add($"Неизвестный ключ: {idCheck.Problems[index]}");
             }
 
-            return new ShopContentValidationResult(problems, guestSkins, productIds);
+            return new ShopContentValidationResult(problems, biomeIds, guestSkins, productIds);
         }
 
         /// <summary>
@@ -144,89 +146,427 @@ namespace Game.Shop
         }
 
         /// <summary>
-        /// Проверяет параметры конфига дня, расписание визитов и все участвующие гости и заказы.
+        /// Проверяет корневые правила кампании, список биомов, уникальность ключей и содержимое всех дней.
         /// </summary>
-        private static void ValidateDayConfig(
-            ShopDayConfig dayConfig,
+        private static void ValidateCampaignConfig(
+            CampaignConfig campaignConfig,
             GuestCatalog guestCatalog,
             IdCheck idCheck,
             List<string> problems,
+            HashSet<string> biomeIds,
             Dictionary<string, HashSet<string>> guestSkins,
             HashSet<string> productIds)
         {
-            if (string.IsNullOrWhiteSpace(dayConfig.DayId))
-                problems.Add($"ShopDayConfig '{dayConfig.name}': пустой DayId.");
-            else
-                idCheck?.Check(IdFieldKind.Day, dayConfig.DayId, $"ShopDayConfig '{dayConfig.name}'._dayId");
+            if (string.IsNullOrWhiteSpace(campaignConfig.RefuseVariableName))
+                problems.Add($"CampaignConfig '{campaignConfig.name}': не задано имя переменной отказа (RefuseVariableName).");
 
-            if (string.IsNullOrWhiteSpace(dayConfig.RefuseVariableName))
-                problems.Add($"ShopDayConfig '{dayConfig.name}': не задано имя переменной отказа (RefuseVariableName).");
+            if (campaignConfig.MoodMax < 1)
+                problems.Add($"CampaignConfig '{campaignConfig.name}': MoodMax должен быть не меньше 1.");
 
-            if (dayConfig.MoodMax < 1)
-                problems.Add($"ShopDayConfig '{dayConfig.name}': MoodMax должен быть не меньше 1.");
+            if (campaignConfig.WrongChoiceMoodPenalty < 1)
+                problems.Add($"CampaignConfig '{campaignConfig.name}': WrongChoiceMoodPenalty должен быть не меньше 1.");
 
-            if (dayConfig.WrongChoiceMoodPenalty < 1)
-                problems.Add($"ShopDayConfig '{dayConfig.name}': WrongChoiceMoodPenalty должен быть не меньше 1.");
+            if (campaignConfig.PriorityRewardMultiplier < 1f)
+                problems.Add($"CampaignConfig '{campaignConfig.name}': PriorityRewardMultiplier должен быть не меньше 1.");
 
-            if (dayConfig.PriorityRewardMultiplier < 1f)
-                problems.Add($"ShopDayConfig '{dayConfig.name}': PriorityRewardMultiplier должен быть не меньше 1.");
+            var biomes = campaignConfig.Biomes;
 
-            var visits = dayConfig.Visits;
-
-            if (visits == null || visits.Count == 0)
+            if (biomes == null || biomes.Count == 0)
             {
-                problems.Add($"ShopDayConfig '{dayConfig.name}': список визитов дня пуст.");
+                problems.Add($"CampaignConfig '{campaignConfig.name}': список биомов кампании пуст.");
                 return;
             }
 
+            var seenBiomeIds = new HashSet<string>(StringComparer.Ordinal);
+            var seenDayIds = new HashSet<string>(StringComparer.Ordinal);
+            var seenScriptedIds = new HashSet<string>(StringComparer.Ordinal);
             var validatedGuests = new HashSet<GuestAsset>();
             var validatedOrders = new HashSet<OrderAsset>();
             var validatedLeavePairs = new HashSet<string>(StringComparer.Ordinal);
 
-            for (var index = 0; index < visits.Count; index++)
+            for (var index = 0; index < biomes.Count; index++)
             {
-                var slot = visits[index];
+                var biome = biomes[index];
 
-                if (slot == null)
+                if (biome == null)
                 {
-                    problems.Add($"ShopDayConfig '{dayConfig.name}': визит {index} не задан.");
+                    problems.Add($"CampaignConfig '{campaignConfig.name}': биом {index} не задан.");
                     continue;
                 }
 
-                if (string.IsNullOrWhiteSpace(slot.GuestId))
+                ValidateBiomeConfig(
+                    biome,
+                    campaignConfig,
+                    guestCatalog,
+                    idCheck,
+                    seenBiomeIds,
+                    seenDayIds,
+                    seenScriptedIds,
+                    validatedGuests,
+                    validatedOrders,
+                    validatedLeavePairs,
+                    biomeIds,
+                    guestSkins,
+                    productIds,
+                    problems);
+            }
+        }
+
+        /// <summary>
+        /// Проверяет один биом: ключ биома, пул рядовых гостей и все рабочие дни биома.
+        /// </summary>
+        private static void ValidateBiomeConfig(
+            BiomeConfig biome,
+            CampaignConfig campaignConfig,
+            GuestCatalog guestCatalog,
+            IdCheck idCheck,
+            HashSet<string> seenBiomeIds,
+            HashSet<string> seenDayIds,
+            HashSet<string> seenScriptedIds,
+            HashSet<GuestAsset> validatedGuests,
+            HashSet<OrderAsset> validatedOrders,
+            HashSet<string> validatedLeavePairs,
+            HashSet<string> biomeIds,
+            Dictionary<string, HashSet<string>> guestSkins,
+            HashSet<string> productIds,
+            List<string> problems)
+        {
+            if (string.IsNullOrWhiteSpace(biome.BiomeId))
+            {
+                problems.Add($"BiomeConfig '{biome.name}': пустой BiomeId.");
+            }
+            else
+            {
+                if (!seenBiomeIds.Add(biome.BiomeId))
+                    problems.Add($"BiomeConfig '{biome.name}': дубликат BiomeId '{biome.BiomeId}' в кампании.");
+
+                idCheck?.Check(IdFieldKind.Biome, biome.BiomeId, $"BiomeConfig '{biome.name}'._biomeId");
+                biomeIds.Add(biome.BiomeId);
+            }
+
+            var days = biome.Days;
+            var anyDayUsesRegular = false;
+
+            if (days == null || days.Count == 0)
+            {
+                problems.Add($"BiomeConfig '{biome.name}': список дней биома пуст.");
+            }
+            else
+            {
+                for (var index = 0; index < days.Count; index++)
                 {
-                    problems.Add($"ShopDayConfig '{dayConfig.name}': у визита {index} пустой GuestId.");
+                    var day = days[index];
+
+                    if (day == null)
+                    {
+                        problems.Add($"BiomeConfig '{biome.name}': день {index} не задан.");
+                        continue;
+                    }
+
+                    if (day.RegularMaxCount > 0)
+                        anyDayUsesRegular = true;
+
+                    ValidateDayConfig(
+                        day,
+                        campaignConfig,
+                        guestCatalog,
+                        idCheck,
+                        seenDayIds,
+                        seenScriptedIds,
+                        validatedGuests,
+                        validatedOrders,
+                        validatedLeavePairs,
+                        guestSkins,
+                        productIds,
+                        problems);
+                }
+            }
+
+            ValidateBiomeRegularPool(
+                biome,
+                anyDayUsesRegular,
+                campaignConfig,
+                guestCatalog,
+                idCheck,
+                validatedGuests,
+                validatedOrders,
+                validatedLeavePairs,
+                guestSkins,
+                productIds,
+                problems);
+        }
+
+        /// <summary>
+        /// Проверяет пул рядовых типов гостей биома: только клиенты типа Regular, без пустых и дублей.
+        /// </summary>
+        private static void ValidateBiomeRegularPool(
+            BiomeConfig biome,
+            bool anyDayUsesRegular,
+            CampaignConfig campaignConfig,
+            GuestCatalog guestCatalog,
+            IdCheck idCheck,
+            HashSet<GuestAsset> validatedGuests,
+            HashSet<OrderAsset> validatedOrders,
+            HashSet<string> validatedLeavePairs,
+            Dictionary<string, HashSet<string>> guestSkins,
+            HashSet<string> productIds,
+            List<string> problems)
+        {
+            var regularIds = biome.RegularGuestIds;
+            var seenInBiome = new HashSet<string>(StringComparer.Ordinal);
+            var validRegularCount = 0;
+
+            for (var index = 0; index < regularIds.Count; index++)
+            {
+                var guestId = regularIds[index];
+
+                if (string.IsNullOrWhiteSpace(guestId))
+                {
+                    problems.Add($"BiomeConfig '{biome.name}': пустой ключ в RegularGuestIds[{index}].");
                     continue;
                 }
 
-                idCheck?.Check(
-                    IdFieldKind.Guest,
-                    slot.GuestId,
-                    $"ShopDayConfig '{dayConfig.name}'._visits[{index}]._guestId");
+                if (!seenInBiome.Add(guestId))
+                    problems.Add($"BiomeConfig '{biome.name}': дубликат рядового гостя '{guestId}' в RegularGuestIds.");
 
-                var guest = guestCatalog != null ? guestCatalog.FindById(slot.GuestId) : null;
+                idCheck?.Check(IdFieldKind.Guest, guestId, $"BiomeConfig '{biome.name}'._regularGuestIds[{index}]");
+
+                var guest = guestCatalog != null ? guestCatalog.FindById(guestId) : null;
 
                 if (guest == null)
                 {
                     if (guestCatalog != null)
-                        problems.Add($"ShopDayConfig '{dayConfig.name}': гость '{slot.GuestId}' не найден в GuestCatalog.");
+                        problems.Add($"BiomeConfig '{biome.name}': рядовой гость '{guestId}' не найден в GuestCatalog.");
 
                     continue;
                 }
 
+                if (guest.ClientType != GuestClientType.Regular)
+                {
+                    problems.Add(
+                        $"BiomeConfig '{biome.name}': гость '{guestId}' имеет тип {guest.ClientType}, но в RegularGuestIds допускаются только Regular.");
+                    continue;
+                }
+
+                validRegularCount++;
+
                 if (validatedGuests.Add(guest))
                     RegisterParticipatingGuest(guest, guestSkins, problems);
 
-                if (slot.FixedOrder != null)
-                {
-                    ValidateOrderOnce(slot.FixedOrder, idCheck, validatedOrders, productIds, problems);
-                    ValidateLeaveSourceOnce(slot.FixedOrder, guest, dayConfig, validatedLeavePairs, problems);
-                }
-                else
-                {
-                    ValidateGuestAllowedOrders(guest, dayConfig, idCheck, validatedOrders, validatedLeavePairs, productIds, problems);
-                }
+                ValidateGuestAllowedOrders(
+                    guest,
+                    campaignConfig,
+                    idCheck,
+                    validatedOrders,
+                    validatedLeavePairs,
+                    productIds,
+                    problems);
             }
+
+            if (anyDayUsesRegular && validRegularCount == 0)
+                problems.Add(
+                    $"BiomeConfig '{biome.name}': пул RegularGuestIds пуст, хотя в днях биома заданы рядовые гости.");
+        }
+
+        /// <summary>
+        /// Проверяет один рабочий день: ключ дня, диапазон рядовых, возможность нуля гостей и фиксированные визиты.
+        /// </summary>
+        private static void ValidateDayConfig(
+            ShopDayConfig dayConfig,
+            CampaignConfig campaignConfig,
+            GuestCatalog guestCatalog,
+            IdCheck idCheck,
+            HashSet<string> seenDayIds,
+            HashSet<string> seenScriptedIds,
+            HashSet<GuestAsset> validatedGuests,
+            HashSet<OrderAsset> validatedOrders,
+            HashSet<string> validatedLeavePairs,
+            Dictionary<string, HashSet<string>> guestSkins,
+            HashSet<string> productIds,
+            List<string> problems)
+        {
+            if (string.IsNullOrWhiteSpace(dayConfig.DayId))
+            {
+                problems.Add($"ShopDayConfig '{dayConfig.name}': пустой DayId.");
+            }
+            else
+            {
+                if (!seenDayIds.Add(dayConfig.DayId))
+                    problems.Add($"ShopDayConfig '{dayConfig.name}': дубликат DayId '{dayConfig.DayId}' в кампании.");
+
+                idCheck?.Check(IdFieldKind.Day, dayConfig.DayId, $"ShopDayConfig '{dayConfig.name}'._dayId");
+            }
+
+            if (dayConfig.RegularMinCount < 0)
+                problems.Add($"ShopDayConfig '{dayConfig.name}': RegularMinCount не может быть отрицательным.");
+
+            if (dayConfig.RegularMaxCount < dayConfig.RegularMinCount)
+                problems.Add(
+                    $"ShopDayConfig '{dayConfig.name}': RegularMaxCount ({dayConfig.RegularMaxCount}) меньше RegularMinCount ({dayConfig.RegularMinCount}).");
+
+            var fixedVisits = dayConfig.FixedVisits;
+
+            if (dayConfig.RegularMinCount == 0 && (fixedVisits == null || fixedVisits.Count == 0))
+                problems.Add(
+                    $"ShopDayConfig '{dayConfig.name}': возможен день с 0 гостей (RegularMinCount == 0 и FixedVisits пуст).");
+
+            if (fixedVisits == null)
+                return;
+
+            for (var index = 0; index < fixedVisits.Count; index++)
+            {
+                ValidateFixedVisitSlot(
+                    dayConfig,
+                    fixedVisits[index],
+                    index,
+                    campaignConfig,
+                    guestCatalog,
+                    idCheck,
+                    seenScriptedIds,
+                    validatedGuests,
+                    validatedOrders,
+                    validatedLeavePairs,
+                    guestSkins,
+                    productIds,
+                    problems);
+            }
+        }
+
+        /// <summary>
+        /// Проверяет один слот фиксированного визита (сюжетного или заскриптованного).
+        /// </summary>
+        private static void ValidateFixedVisitSlot(
+            ShopDayConfig dayConfig,
+            FixedVisitSlot slot,
+            int index,
+            CampaignConfig campaignConfig,
+            GuestCatalog guestCatalog,
+            IdCheck idCheck,
+            HashSet<string> seenScriptedIds,
+            HashSet<GuestAsset> validatedGuests,
+            HashSet<OrderAsset> validatedOrders,
+            HashSet<string> validatedLeavePairs,
+            Dictionary<string, HashSet<string>> guestSkins,
+            HashSet<string> productIds,
+            List<string> problems)
+        {
+            var context = $"ShopDayConfig '{dayConfig.name}'._fixedVisits[{index}]";
+
+            if (slot == null)
+            {
+                problems.Add($"{context}: слот не задан.");
+                return;
+            }
+
+            if (slot.Placement == VisitQueuePlacement.AtIndex && slot.PlacementIndex < 1)
+                problems.Add($"{context}: PlacementIndex должен быть не меньше 1.");
+
+            if (string.IsNullOrWhiteSpace(slot.GuestId))
+            {
+                problems.Add($"{context}: пустой GuestId.");
+                return;
+            }
+
+            idCheck?.Check(IdFieldKind.Guest, slot.GuestId, $"{context}._guestId");
+
+            var guest = guestCatalog != null ? guestCatalog.FindById(slot.GuestId) : null;
+
+            if (guest == null)
+            {
+                if (guestCatalog != null)
+                    problems.Add($"{context}: гость '{slot.GuestId}' не найден в GuestCatalog.");
+
+                return;
+            }
+
+            if (guest.ClientType == GuestClientType.Regular)
+            {
+                problems.Add(
+                    $"{context}: рядовой гость '{slot.GuestId}' не допускается в FixedVisits (рядовые настраиваются пулом биома).");
+                return;
+            }
+
+            if (validatedGuests.Add(guest))
+                RegisterParticipatingGuest(guest, guestSkins, problems);
+
+            if (guest.ClientType == GuestClientType.Scripted)
+                ValidateScriptedSlotFields(slot, guest, context, idCheck, seenScriptedIds, problems);
+            else if (!string.IsNullOrWhiteSpace(slot.FixedSkinId))
+                ValidateFixedSkin(slot.FixedSkinId, guest, context, idCheck, problems);
+
+            if (slot.FixedOrder != null)
+            {
+                ValidateOrderOnce(slot.FixedOrder, idCheck, validatedOrders, productIds, problems);
+                ValidateLeaveSourceOnce(slot.FixedOrder, guest, campaignConfig, validatedLeavePairs, problems);
+            }
+            else if (guest.ClientType == GuestClientType.Story)
+            {
+                ValidateGuestAllowedOrders(
+                    guest,
+                    campaignConfig,
+                    idCheck,
+                    validatedOrders,
+                    validatedLeavePairs,
+                    productIds,
+                    problems);
+            }
+        }
+
+        /// <summary>
+        /// Проверяет обязательные поля заскриптованного визита: уникальный ключ, заказ, скин и параметры переноса.
+        /// </summary>
+        private static void ValidateScriptedSlotFields(
+            FixedVisitSlot slot,
+            GuestAsset guest,
+            string context,
+            IdCheck idCheck,
+            HashSet<string> seenScriptedIds,
+            List<string> problems)
+        {
+            if (string.IsNullOrWhiteSpace(slot.ScriptedVisitId))
+            {
+                problems.Add($"{context}: для заскриптованного визита не задан ScriptedVisitId.");
+            }
+            else
+            {
+                if (!seenScriptedIds.Add(slot.ScriptedVisitId))
+                    problems.Add($"{context}: дубликат ScriptedVisitId '{slot.ScriptedVisitId}' в кампании.");
+
+                idCheck?.Check(IdFieldKind.ScriptedVisit, slot.ScriptedVisitId, $"{context}._scriptedVisitId");
+            }
+
+            if (slot.FixedOrder == null)
+                problems.Add($"{context}: для заскриптованного визита обязателен FixedOrder.");
+
+            if (string.IsNullOrWhiteSpace(slot.FixedSkinId))
+                problems.Add($"{context}: для заскриптованного визита обязателен FixedSkinId.");
+            else
+                ValidateFixedSkin(slot.FixedSkinId, guest, context, idCheck, problems);
+
+            if (slot.MaxRetries < 0)
+                problems.Add($"{context}: MaxRetries не может быть отрицательным.");
+
+            if (slot.RetryWindowDays < 0)
+                problems.Add($"{context}: RetryWindowDays не может быть отрицательным.");
+        }
+
+        /// <summary>
+        /// Проверяет фиксированный скин в каталоге ключей и списке скинов указанного гостя.
+        /// </summary>
+        private static void ValidateFixedSkin(
+            string fixedSkinId,
+            GuestAsset guest,
+            string context,
+            IdCheck idCheck,
+            List<string> problems)
+        {
+            idCheck?.Check(IdFieldKind.GuestSkin, fixedSkinId, $"{context}._fixedSkinId");
+
+            for (var index = 0; index < guest.SkinIds.Count; index++)
+                if (string.Equals(guest.SkinIds[index], fixedSkinId, StringComparison.Ordinal))
+                    return;
+
+            problems.Add($"{context}: скин '{fixedSkinId}' не входит в SkinIds гостя '{guest.Id}'.");
         }
 
         /// <summary>
@@ -255,11 +595,11 @@ namespace Game.Shop
         }
 
         /// <summary>
-        /// Проверяет пул допустимых заказов гостя, если в расписании используется случайный выбор заказа.
+        /// Проверяет пул допустимых заказов гостя при использовании случайного выбора заказа.
         /// </summary>
         private static void ValidateGuestAllowedOrders(
             GuestAsset guest,
-            ShopDayConfig dayConfig,
+            CampaignConfig campaignConfig,
             IdCheck idCheck,
             HashSet<OrderAsset> validatedOrders,
             HashSet<string> validatedLeavePairs,
@@ -290,7 +630,7 @@ namespace Game.Shop
                     problems.Add($"GuestAsset '{guest.name}': дубликат заказа '{order.Id}' в AllowedOrders.");
 
                 ValidateOrderOnce(order, idCheck, validatedOrders, productIds, problems);
-                ValidateLeaveSourceOnce(order, guest, dayConfig, validatedLeavePairs, problems);
+                ValidateLeaveSourceOnce(order, guest, campaignConfig, validatedLeavePairs, problems);
             }
         }
 
@@ -436,7 +776,7 @@ namespace Game.Shop
         private static void ValidateLeaveSourceOnce(
             OrderAsset order,
             GuestAsset guest,
-            ShopDayConfig dayConfig,
+            CampaignConfig campaignConfig,
             HashSet<string> validatedPairs,
             List<string> problems)
         {
@@ -447,9 +787,9 @@ namespace Game.Shop
 
             if (HasAnyNonEmpty(order.LeaveScenes)
                 || HasAnyNonEmpty(guest.DefaultLeaveScenes)
-                || HasAnyNonEmpty(dayConfig.FallbackLeaveScenes)
+                || HasAnyNonEmpty(campaignConfig.FallbackLeaveScenes)
                 || HasAnyNonEmpty(guest.DefaultLeaveTextKeys)
-                || HasAnyNonEmpty(dayConfig.FallbackLeaveTextKeys))
+                || HasAnyNonEmpty(campaignConfig.FallbackLeaveTextKeys))
                 return;
 
             problems.Add(

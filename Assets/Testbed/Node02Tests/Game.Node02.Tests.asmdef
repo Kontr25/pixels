@@ -1,6 +1,6 @@
 {
-    "name": "Game.Node01.Tests",
-    "rootNamespace": "Game.Node01.Tests",
+    "name": "Game.Node02.Tests",
+    "rootNamespace": "Game.Node02.Tests",
     "references": [
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
@@ -11,6 +11,7 @@
         "Game.ShopView",
         "Game.Entry",
         "Game.Tools.Inspector.Editor",
+        "StarterKit.UI",
         "StarterKit.Tooltips"
     ],
     "includePlatforms": [
