@@ -1,0 +1,92 @@
+using System.Globalization;
+using StarterKit.UI;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using Vortex.Tools.UI.Attributes;
+using Vortex.Tools.UI.StateSwitcher;
+
+namespace Game.ShopView
+{
+    /// <summary>
+    /// Верхний HUD экрана рабочего дня: отображает текущие монеты, похоть, счётчик гостей и настроение гостя.
+    /// </summary>
+    public sealed class ShopHudView : MonoBehaviour
+    {
+        /// <summary>
+        /// Числовое поле монет игрока.
+        /// </summary>
+        [SerializeField] private TMP_Text _coinsValueText;
+
+        /// <summary>
+        /// Числовое поле похоти игрока.
+        /// </summary>
+        [SerializeField] private TMP_Text _lustValueText;
+
+        /// <summary>
+        /// Поле счётчика гостей дня (формат «текущий/всего»).
+        /// </summary>
+        [SerializeField] private TMP_Text _guestCounterText;
+
+        /// <summary>
+        /// Переключатель видимости блока настроения гостя (скрывается в пустом магазине).
+        /// </summary>
+        [StateSwitcher(typeof(VisibilityState))]
+        [SerializeField] private UIStateSwitcher _moodVisibilitySwitcher;
+
+        /// <summary>
+        /// Числовое поле значения настроения гостя.
+        /// </summary>
+        [SerializeField] private TMP_Text _moodValueText;
+
+        /// <summary>
+        /// Полоса заполнения шкалы настроения гостя.
+        /// </summary>
+        [SerializeField] private Image _moodFillImage;
+
+        /// <summary>
+        /// Обновляет отображение монет и похоти игрока.
+        /// </summary>
+        public void SetCurrencies(int coins, int lust)
+        {
+            if (_coinsValueText != null)
+                _coinsValueText.text = coins.ToString(CultureInfo.InvariantCulture);
+
+            if (_lustValueText != null)
+                _lustValueText.text = lust.ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// Обновляет счётчик гостей дня.
+        /// </summary>
+        public void SetGuestCounter(int current, int total)
+        {
+            if (_guestCounterText != null)
+                _guestCounterText.text = string.Format(CultureInfo.InvariantCulture, "{0}/{1}", current, total);
+        }
+
+        /// <summary>
+        /// Показывает блок настроения гостя и обновляет его значение и заполнение шкалы.
+        /// </summary>
+        public void SetMood(int mood, int moodMax)
+        {
+            if (_moodVisibilitySwitcher != null)
+                _moodVisibilitySwitcher.Set(VisibilityState.Visible);
+
+            if (_moodValueText != null)
+                _moodValueText.text = string.Format(CultureInfo.InvariantCulture, "{0}%", mood);
+
+            if (_moodFillImage != null)
+                _moodFillImage.fillAmount = moodMax > 0 ? Mathf.Clamp01((float)mood / moodMax) : 0f;
+        }
+
+        /// <summary>
+        /// Скрывает блок настроения гостя в пустом магазине.
+        /// </summary>
+        public void HideMood()
+        {
+            if (_moodVisibilitySwitcher != null)
+                _moodVisibilitySwitcher.Set(VisibilityState.Hidden);
+        }
+    }
+}

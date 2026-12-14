@@ -26,6 +26,34 @@ namespace Game.Novel
         }
 
         /// <summary>
+        /// Читает переменную сценария по имени.
+        /// </summary>
+        public bool TryRead(string name, out SceneVariable variable)
+        {
+            variable = default;
+
+            if (string.IsNullOrEmpty(name) || !_variables.VariableExists(name))
+                return false;
+
+            variable = Convert(name, _variables.GetVariableValue(name));
+            return true;
+        }
+
+        /// <summary>
+        /// Пишет переменную сценария. Неизвестное имя заводит переменную.
+        /// </summary>
+        public void Write(SceneVariable variable)
+        {
+            if (string.IsNullOrEmpty(variable.Name))
+            {
+                Debug.LogError("Переменная сценария без имени не записана.");
+                return;
+            }
+
+            _variables.SetVariableValue(variable.Name, Convert(variable));
+        }
+
+        /// <summary>
         /// Снимает все переменные сценария, живущие внутри одной игры.
         /// Глобальные остаются заботой движка и в сохранение игры не попадают.
         /// </summary>
@@ -45,22 +73,11 @@ namespace Game.Novel
         /// </summary>
         public void Restore(IReadOnlyList<SceneVariable> variables)
         {
+            if (variables == null)
+                return;
+
             for (var index = 0; index < variables.Count; index++)
                 Write(variables[index]);
-        }
-
-        /// <summary>
-        /// Пишет переменную сценария. Неизвестное имя заводит переменную.
-        /// </summary>
-        private void Write(SceneVariable variable)
-        {
-            if (string.IsNullOrEmpty(variable.Name))
-            {
-                Debug.LogError("Переменная сценария без имени не записана.");
-                return;
-            }
-
-            _variables.SetVariableValue(variable.Name, Convert(variable));
         }
 
         /// <summary>

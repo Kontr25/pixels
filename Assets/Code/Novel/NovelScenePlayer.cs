@@ -183,6 +183,16 @@ namespace Game.Novel
         }
 
         /// <summary>
+        /// Читает переменную сценария по имени.
+        /// </summary>
+        public bool TryReadVariable(string name, out SceneVariable variable) => _variables.TryRead(name, out variable);
+
+        /// <summary>
+        /// Записывает переменную сценария.
+        /// </summary>
+        public void WriteVariable(SceneVariable variable) => _variables.Write(variable);
+
+        /// <summary>
         /// Снимает все переменные сценария.
         /// </summary>
         public IReadOnlyList<SceneVariable> TakeVariables() => _variables.Take();

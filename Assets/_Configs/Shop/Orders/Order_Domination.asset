@@ -1,0 +1,57 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d232b6a99e0e8db4caebb409f5adec82, type: 3}
+  m_Name: Order_Domination
+  m_EditorClassIdentifier: Game.Shop::Game.Shop.OrderAsset
+  _id: order_domination
+  _dialogScene: 
+  _canRefuse: 0
+  _refuseCoinsPenalty: 0
+  _refuseLustPenalty: 0
+  _failCoinsPenalty: 10
+  _failLustPenalty: 0
+  _leaveScenes: []
+  _hypotheses:
+  - _textKey: shop.order.hyp.domination
+    _role: 2
+    _products: []
+  - _textKey: shop.order.hyp.relax
+    _role: 0
+    _products: []
+  - _textKey: shop.order.hyp.potion
+    _role: 1
+    _products: []
+  _defaultProducts:
+  - _product: {fileID: 11400000, guid: cbcdeffa5d4d1df4db17dbe967b9c57d, type: 2}
+    _role: 2
+    _coinsReward: 50
+    _lustReward: 10
+    _reactionScene: 
+    _extraDialogScene: 
+  - _product: {fileID: 11400000, guid: aaf398df1aab34543958d6edb815af1a, type: 2}
+    _role: 1
+    _coinsReward: 40
+    _lustReward: 5
+    _reactionScene: 
+    _extraDialogScene: 
+  - _product: {fileID: 11400000, guid: 5f7beaa98c4fd884d81693a61f558d5b, type: 2}
+    _role: 0
+    _coinsReward: 0
+    _lustReward: 0
+    _reactionScene: 
+    _extraDialogScene: 
+  - _product: {fileID: 11400000, guid: ace8c6895814a70408092861019b5a3a, type: 2}
+    _role: 0
+    _coinsReward: 0
+    _lustReward: 0
+    _reactionScene: 
+    _extraDialogScene: 

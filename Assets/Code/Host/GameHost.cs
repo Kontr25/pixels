@@ -1,53 +1,38 @@
 using System;
-using System.Collections.Generic;
+using Game.Player;
 using UnityEngine;
 
 namespace Game.Host
 {
     /// <summary>
-    /// Хозяин игры: знает, что открыто, ведёт историю по списку сцен, ставит её на паузу и сохраняет.
-    /// Сохранение пишется в начале каждой сцены, и «продолжить» играет эту сцену с начала. Когда история пройдена,
-    /// сохранение удаляется. Об изменениях сообщает событиями; окон и движка новеллы не знает.
-    /// Команда не ко времени (пауза в меню, вторая «новая игра» подряд) ничего не делает.
+    /// Хозяин игры: управляет верхними стадиями (меню, переход, день магазина), паузой,
+    /// состоянием игрока и доступом к проигрывателю сцен. Не знает внутренних правил магазина,
+    /// интерфейса и типов движка новеллы.
     /// </summary>
     public sealed class GameHost
     {
         /// <summary>
-        /// Проигрыватель сцен.
+        /// Проигрыватель сцен новеллы.
         /// </summary>
-        private readonly IScenePlayer _player;
+        private readonly IScenePlayer _scenePlayer;
 
         /// <summary>
-        /// Файл сохранения.
+        /// Единственный экземпляр состояния игрока, принадлежащий хозяину.
         /// </summary>
-        private readonly SaveFile _file;
+        private readonly PlayerState _player;
 
         /// <summary>
-        /// Сцены истории по порядку.
+        /// Создаёт хозяина с проигрывателем сцен и стартовыми данными игрока. Игра начинается в главном меню.
         /// </summary>
-        private readonly IReadOnlyList<string> _scenes;
-
-        /// <summary>
-        /// Последнее сохранение. Пусто, если продолжать нечего.
-        /// </summary>
-        private GameSave _save;
-
-        /// <summary>
-        /// Собирает хозяина и читает сохранение. Игра начинается с меню.
-        /// </summary>
-        public GameHost(IScenePlayer player, SaveFile file, IReadOnlyList<string> scenes)
+        public GameHost(IScenePlayer scenePlayer, PlayerStartingDataAsset startingData)
         {
-            if (scenes.Count == 0)
-                throw new ArgumentException("В истории нет ни одной сцены.", nameof(scenes));
-
-            _player = player;
-            _file = file;
-            _scenes = scenes;
-            _save = ReadSave();
+            _scenePlayer = scenePlayer ?? throw new ArgumentNullException(nameof(scenePlayer));
+            _player = new PlayerState(startingData);
+            _player.CurrenciesChanged += OnCurrenciesChanged;
         }
 
         /// <summary>
-        /// Сменилось то, что открыто в игре.
+        /// Сменилась текущая стадия игры.
         /// </summary>
         public event Action<GameStage> StageChanged;
 
@@ -57,150 +42,240 @@ namespace Game.Host
         public event Action<bool> PauseChanged;
 
         /// <summary>
-        /// Что сейчас открыто.
+        /// Изменились монеты или похоть игрока.
+        /// </summary>
+        public event Action<int, int> CurrenciesChanged;
+
+        /// <summary>
+        /// Запрошен старт новой игры из главного меню: стадия уже переведена в переход.
+        /// </summary>
+        public event Action NewGameRequested;
+
+        /// <summary>
+        /// Запрошен выход в главное меню из рабочего дня: пауза снята, стадия в переходе, сцена остановлена.
+        /// </summary>
+        public event Action ExitRequested;
+
+        /// <summary>
+        /// Текущая стадия игры.
         /// </summary>
         public GameStage Stage { get; private set; } = GameStage.Menu;
 
         /// <summary>
-        /// Стоит ли сцена на паузе.
+        /// Стоит ли рабочий день на паузе.
         /// </summary>
         public bool IsPaused { get; private set; }
 
         /// <summary>
-        /// Есть ли что продолжать.
+        /// Доступно ли продолжение сохранённой игры (в узле 01 сохранения на диск отключены).
         /// </summary>
-        public bool CanContinue => _save != null;
+        public bool CanContinue => false;
 
         /// <summary>
-        /// Начинает историю сначала. Прежнее сохранение заменяется.
+        /// Текущие монеты игрока.
+        /// </summary>
+        public int Coins => _player.Coins;
+
+        /// <summary>
+        /// Текущая похоть игрока.
+        /// </summary>
+        public int Lust => _player.Lust;
+
+        /// <summary>
+        /// Подключает раздел данных механики к модели игрока.
+        /// </summary>
+        public void AttachSection(IPlayerStateSection section)
+        {
+            _player.Attach(section);
+        }
+
+        /// <summary>
+        /// Запрашивает старт новой игры. Принимается только в стадии главного меню.
         /// </summary>
         public void StartNewGame()
         {
-            if (Stage == GameStage.Menu)
-                PlayStory(0, Array.Empty<SceneVariable>());
+            if (Stage != GameStage.Menu)
+                return;
+
+            SetStage(GameStage.Transition);
+            NewGameRequested?.Invoke();
         }
 
         /// <summary>
-        /// Продолжает историю с начала сохранённой сцены.
+        /// Запрашивает продолжение игры. В узле 01 ничего не делает, так как сохранений нет.
         /// </summary>
         public void Continue()
         {
-            if (Stage == GameStage.Menu && CanContinue)
-                PlayStory(IndexOf(_save.Scene), _save.Variables);
+            if (Stage != GameStage.Menu || !CanContinue)
+                return;
         }
 
         /// <summary>
-        /// Ставит идущую сцену на паузу или снимает с неё.
+        /// Подготавливает данные новой игры в стадии перехода: сбрасывает проигрыватель сцен и данные игрока.
         /// </summary>
-        public void SetPause(bool pause)
+        public async Awaitable PrepareNewGameAsync()
         {
-            if (Stage != GameStage.Scene || IsPaused == pause)
+            await _scenePlayer.Reset();
+            _player.StartNewGame();
+        }
+
+        /// <summary>
+        /// Завершает переход и открывает рабочий день магазина.
+        /// </summary>
+        public void EnterShopDay()
+        {
+            if (Stage != GameStage.Transition)
                 return;
 
-            IsPaused = pause;
-            _player.Hold(pause);
-            PauseChanged?.Invoke(pause);
+            SetStage(GameStage.ShopDay);
         }
 
         /// <summary>
-        /// Обрывает идущую сцену и возвращает в меню.
+        /// Отменяет несостоявшийся переход и возвращает игру в главное меню.
         /// </summary>
-        public void ExitToMenu()
+        public void AbortToMenu()
         {
-            if (Stage != GameStage.Scene)
+            if (Stage != GameStage.Transition)
                 return;
 
-            LeaveScene();
-            _player.Stop();
-        }
-
-        /// <summary>
-        /// Играет историю от указанной сцены и возвращает в меню, чем бы она ни кончилась. Сбой сцены уходит в лог.
-        /// </summary>
-        private async void PlayStory(int sceneIndex, IReadOnlyList<SceneVariable> variables)
-        {
-            SetStage(GameStage.Transition);
-
-            try
-            {
-                await _player.Reset();
-                _player.RestoreVariables(variables);
-                SetStage(GameStage.Scene);
-                await PlayScenes(sceneIndex);
-            }
-            catch (Exception exception)
-            {
-                Debug.LogException(exception);
-            }
-
-            if (Stage == GameStage.Scene)
-                LeaveScene();
-
-            await _player.Reset();
             SetStage(GameStage.Menu);
         }
 
         /// <summary>
-        /// Играет сцены подряд, сохраняя игру в начале каждой. После последней удаляет сохранение.
-        /// Оборванная сцена останавливает историю, сохранение её начала остаётся.
+        /// Ставит рабочий день магазина на паузу или снимает её. Работает только в стадии <see cref="GameStage.ShopDay"/>.
         /// </summary>
-        private async Awaitable PlayScenes(int sceneIndex)
+        public void SetPause(bool pause)
         {
-            for (var index = sceneIndex; index < _scenes.Count; index++)
-            {
-                _save = new GameSave(_scenes[index], _player.TakeVariables());
-                _file.Write(_save);
+            if (Stage != GameStage.ShopDay || IsPaused == pause)
+                return;
 
-                if (!await _player.Play(_scenes[index]))
-                    return;
-            }
-
-            _save = null;
-            _file.Delete();
+            IsPaused = pause;
+            _scenePlayer.Hold(pause);
+            PauseChanged?.Invoke(pause);
         }
 
         /// <summary>
-        /// Уходит со сцены: снимает паузу и начинает переход.
+        /// Запрашивает немедленный выход из рабочего дня в главное меню: снимает паузу и обрывает идущую сцену.
         /// </summary>
-        private void LeaveScene()
+        public void ExitToMenu()
         {
+            if (Stage != GameStage.ShopDay)
+                return;
+
             SetPause(false);
             SetStage(GameStage.Transition);
+            _scenePlayer.Stop();
+            ExitRequested?.Invoke();
         }
 
         /// <summary>
-        /// Меняет то, что открыто, и сообщает об этом.
+        /// Завершает выход в главное меню после очистки дня: сбрасывает проигрыватель сцен и открывает меню.
+        /// </summary>
+        public async Awaitable CompleteExitToMenuAsync()
+        {
+            await _scenePlayer.Reset();
+
+            if (Stage == GameStage.Transition)
+                SetStage(GameStage.Menu);
+        }
+
+        /// <summary>
+        /// Применяет изменение монет и похоти к состоянию игрока одной операцией.
+        /// </summary>
+        public void ApplyCurrenciesDelta(int coinsDelta, int lustDelta)
+        {
+            if (Stage != GameStage.ShopDay)
+                return;
+
+            _player.ApplyCurrenciesDelta(coinsDelta, lustDelta);
+        }
+
+        /// <summary>
+        /// Читает данные подключённого раздела игрока без раскрытия самой модели игрока.
+        /// </summary>
+        public TResult ReadSection<TSection, TResult>(Func<TSection, TResult> reader)
+            where TSection : class, IPlayerStateSection
+        {
+            if (reader == null)
+                throw new ArgumentNullException(nameof(reader));
+
+            return reader(_player.RequireSection<TSection>());
+        }
+
+        /// <summary>
+        /// Выполняет изменение подключённого раздела игрока и возвращает результат операции.
+        /// </summary>
+        public TResult ChangeSection<TSection, TResult>(Func<TSection, TResult> mutator)
+            where TSection : class, IPlayerStateSection
+        {
+            if (mutator == null)
+                throw new ArgumentNullException(nameof(mutator));
+
+            return mutator(_player.RequireSection<TSection>());
+        }
+
+        /// <summary>
+        /// Выполняет изменение подключённого раздела игрока.
+        /// </summary>
+        public void ChangeSection<TSection>(Action<TSection> mutator)
+            where TSection : class, IPlayerStateSection
+        {
+            if (mutator == null)
+                throw new ArgumentNullException(nameof(mutator));
+
+            mutator(_player.RequireSection<TSection>());
+        }
+
+        /// <summary>
+        /// Проигрывает сцену новеллы в рамках рабочего дня. Исключение движка перехватывается и уходит в лог.
+        /// </summary>
+        public async Awaitable<bool> PlayScene(string scene)
+        {
+            if (Stage != GameStage.ShopDay || string.IsNullOrEmpty(scene))
+                return false;
+
+            try
+            {
+                return await _scenePlayer.Play(scene);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+                return Stage == GameStage.ShopDay;
+            }
+        }
+
+        /// <summary>
+        /// Читает переменную сценария через проигрыватель сцен.
+        /// </summary>
+        public bool TryReadSceneVariable(string name, out SceneVariable variable)
+        {
+            return _scenePlayer.TryReadVariable(name, out variable);
+        }
+
+        /// <summary>
+        /// Записывает переменную сценария через проигрыватель сцен.
+        /// </summary>
+        public void WriteSceneVariable(SceneVariable variable)
+        {
+            _scenePlayer.WriteVariable(variable);
+        }
+
+        /// <summary>
+        /// Переводит событие изменения валют из модели игрока наружу.
+        /// </summary>
+        private void OnCurrenciesChanged(int coins, int lust)
+        {
+            CurrenciesChanged?.Invoke(coins, lust);
+        }
+
+        /// <summary>
+        /// Меняет стадию игры и уведомляет подписчиков.
         /// </summary>
         private void SetStage(GameStage stage)
         {
             Stage = stage;
             StageChanged?.Invoke(stage);
-        }
-
-        /// <summary>
-        /// Читает сохранение. Сцены из него в истории нет — ошибка в лог, продолжать нечего.
-        /// </summary>
-        private GameSave ReadSave()
-        {
-            var save = _file.Read();
-
-            if (save == null || IndexOf(save.Scene) >= 0)
-                return save;
-
-            Debug.LogError($"Сохранение не продолжить: сцены '{save.Scene}' нет в списке сцен истории.");
-            return null;
-        }
-
-        /// <summary>
-        /// Место сцены в истории или −1, если её там нет.
-        /// </summary>
-        private int IndexOf(string scene)
-        {
-            for (var index = 0; index < _scenes.Count; index++)
-                if (_scenes[index] == scene)
-                    return index;
-
-            return -1;
         }
     }
 }

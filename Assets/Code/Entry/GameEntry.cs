@@ -1,23 +1,57 @@
 using System;
 using Game.Host;
+using Game.Ids;
 using Game.MainMenu;
 using Game.Novel;
+using Game.Player;
+using Game.Shop;
+using Game.ShopView;
 using StarterKit.UI;
 using UnityEngine;
 
 namespace Game.Entry
 {
     /// <summary>
-    /// Запуск игры: ждёт, пока поднимется Naninovel, собирает хозяина и связывает его с окнами. Один на первой сцене.
+    /// Точка сборки и запуска игры на стартовой сцене: ждёт подъёма Naninovel, собирает хозяина игры,
+    /// подключает разделы данных игрока и связывает хозяина с контроллерами меню, паузы и рабочего дня магазина.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class GameEntry : MonoBehaviour
     {
         /// <summary>
-        /// Сцены истории по порядку.
+        /// Справочник идентификаторов проекта.
         /// </summary>
-        [SerializeField, Tooltip("Сцены истории по порядку: файлы из Assets/Scenario без .nani. Игра сохраняется в начале каждой.")]
-        private string[] _scenes = Array.Empty<string>();
+        [SerializeField] private IdCatalog _idCatalog;
+
+        /// <summary>
+        /// Стартовые валюты игрока для новой игры.
+        /// </summary>
+        [SerializeField] private PlayerStartingDataAsset _startingData;
+
+        /// <summary>
+        /// Реестр типов гостей магазина.
+        /// </summary>
+        [SerializeField] private GuestCatalog _guestCatalog;
+
+        /// <summary>
+        /// Конфиг рабочего дня магазина.
+        /// </summary>
+        [SerializeField] private ShopDayConfig _dayConfig;
+
+        /// <summary>
+        /// Каталог внешности и имён гостей.
+        /// </summary>
+        [SerializeField] private GuestLookCatalog _guestLooks;
+
+        /// <summary>
+        /// Каталог внешности и подсказок товаров.
+        /// </summary>
+        [SerializeField] private ProductLookCatalog _productLooks;
+
+        /// <summary>
+        /// Имя аддитивной сцены рабочего дня магазина в Build Settings.
+        /// </summary>
+        [SerializeField] private string _shopDaySceneName;
 
         /// <summary>
         /// Окно главного меню.
@@ -35,26 +69,47 @@ namespace Game.Entry
         [SerializeField] private EscapeListener _escape;
 
         /// <summary>
-        /// Контроллер главного меню. Пусто, пока движок не поднят.
+        /// Контроллер главного меню.
         /// </summary>
         private MainMenuController _mainMenuController;
 
         /// <summary>
-        /// Контроллер паузы. Пусто, пока движок не поднят.
+        /// Контроллер паузы.
         /// </summary>
         private PauseController _pauseController;
 
         /// <summary>
-        /// Собирает игру, когда движок поднялся. Игру закрыли раньше — ничего не собирается.
+        /// Контроллер рабочего дня магазина.
+        /// </summary>
+        private ShopDayController _shopDayController;
+
+        /// <summary>
+        /// Собирает игру после инициализации движка новеллы.
         /// </summary>
         private async void Start()
         {
             try
             {
+                if (_startingData == null)
+                {
+                    Debug.LogError("GameEntry: не задан ассет стартовых данных игрока (PlayerStartingDataAsset).", this);
+                    return;
+                }
+
                 var player = await NovelScenePlayer.Create(destroyCancellationToken);
-                var host = new GameHost(player, new SaveFile(Application.persistentDataPath), _scenes);
+                var host = new GameHost(player, _startingData);
+                host.AttachSection(new ShopNoRepeatSection());
+
                 _mainMenuController = new MainMenuController(host, _mainMenu);
                 _pauseController = new PauseController(host, _pause, _escape);
+                _shopDayController = new ShopDayController(
+                    host,
+                    _idCatalog,
+                    _guestCatalog,
+                    _dayConfig,
+                    _guestLooks,
+                    _productLooks,
+                    _shopDaySceneName);
             }
             catch (OperationCanceledException)
             {
@@ -62,12 +117,13 @@ namespace Game.Entry
         }
 
         /// <summary>
-        /// Отвязывает окна от хозяина.
+        /// Освобождает все контроллеры и снимает подписки.
         /// </summary>
         private void OnDestroy()
         {
-            _mainMenuController?.Dispose();
+            _shopDayController?.Dispose();
             _pauseController?.Dispose();
+            _mainMenuController?.Dispose();
         }
     }
 }

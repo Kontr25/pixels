@@ -7,8 +7,8 @@ using StarterKit.UI;
 namespace Game.Entry
 {
     /// <summary>
-    /// Контроллер паузы: Escape без открытых окон ставит сцену на паузу, кнопки окна снимают её или возвращают в меню.
-    /// При открытии паузы скрывает активную подсказку.
+    /// Контроллер паузы: Escape без открытых окон ставит рабочий день на паузу, кнопки окна снимают её
+    /// или возвращают в главное меню. Во время переходов между экранами слушатель Escape отключается.
     /// </summary>
     public sealed class PauseController : IDisposable
     {
@@ -28,17 +28,19 @@ namespace Game.Entry
         private readonly EscapeListener _escape;
 
         /// <summary>
-        /// Связывает хозяина, окно и Escape.
+        /// Связывает хозяина, окно паузы и слушатель Escape.
         /// </summary>
         public PauseController(GameHost host, PauseView view, EscapeListener escape)
         {
             _host = host;
             _view = view;
             _escape = escape;
+            _host.StageChanged += OnStageChanged;
             _host.PauseChanged += OnPauseChanged;
             _view.ResumeClicked += Resume;
             _view.ExitClicked += _host.ExitToMenu;
             _escape.Unclaimed += Pause;
+            OnStageChanged(_host.Stage);
         }
 
         /// <summary>
@@ -46,10 +48,20 @@ namespace Game.Entry
         /// </summary>
         public void Dispose()
         {
+            _host.StageChanged -= OnStageChanged;
             _host.PauseChanged -= OnPauseChanged;
             _view.ResumeClicked -= Resume;
             _view.ExitClicked -= _host.ExitToMenu;
             _escape.Unclaimed -= Pause;
+        }
+
+        /// <summary>
+        /// Выключает слушатель Escape во время переходов между экранами.
+        /// </summary>
+        private void OnStageChanged(GameStage stage)
+        {
+            if (_escape != null)
+                _escape.enabled = stage != GameStage.Transition;
         }
 
         /// <summary>
@@ -64,7 +76,7 @@ namespace Game.Entry
         }
 
         /// <summary>
-        /// Просит хозяина поставить сцену на паузу.
+        /// Просит хозяина поставить рабочий день на паузу.
         /// </summary>
         private void Pause() => _host.SetPause(true);
 

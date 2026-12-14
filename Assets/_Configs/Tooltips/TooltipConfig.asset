@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: StarterKit.Tooltips::StarterKit.Tooltips.TooltipConfig
   _catalogs:
   - {fileID: 11400000, guid: c7df96d02632597428f3bb7bb6c5fc16, type: 2}
+  - {fileID: 11400000, guid: e0411fea17a52b64cba38cd7ab656b69, type: 2}
   _showDelay: 0
   _anchorOffset: 8
   _screenPadding: {x: 16, y: 16}

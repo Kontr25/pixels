@@ -1,0 +1,21 @@
+{
+    "name": "Game.ShopView",
+    "rootNamespace": "Game.ShopView",
+    "references": [
+        "StarterKit.UI",
+        "StarterKit.Localization",
+        "StarterKit.Tooltips",
+        "Vortex.Tools.StateSwitcher",
+        "UnityEngine.UI",
+        "Unity.TextMeshPro"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

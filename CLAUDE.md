@@ -495,6 +495,12 @@ They live in `.claude/skills/` (working copies) and `AITools/ClaudeCodeSkills/` 
 `applied-quality`. A skill is edited in `AITools`, then copied into `.claude/skills` (without `.meta`).
 `AITools/ClaudeCodeSkills/` is the source of truth; the working copies follow it. Both folders are in git.
 
+The skills are never edited — not by the assistant, not on the developer's request, not as "a small fix":
+the assessment skills must stay exactly as received, or the scores become wrong. The assistant does not even ask
+for permission to edit them. New versions come only from the developer, who replaces the files in
+AITools/ClaudeCodeSkills/; the assistant only copies them unchanged into .claude/skills/ (without .meta)
+when the developer asks.
+
 ---
 
 ## 9. Miscellaneous

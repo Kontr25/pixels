@@ -1,0 +1,31 @@
+{
+    "name": "Game.Node01.Tests",
+    "rootNamespace": "Game.Node01.Tests",
+    "references": [
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "Game.Ids",
+        "Game.Player",
+        "Game.Host",
+        "Game.Shop",
+        "Game.ShopView",
+        "Game.Entry",
+        "Game.Tools.Inspector.Editor",
+        "StarterKit.Tooltips"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -1,7 +1,9 @@
 {
     "name": "Game.Host",
     "rootNamespace": "Game.Host",
-    "references": [],
+    "references": [
+        "Game.Player"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

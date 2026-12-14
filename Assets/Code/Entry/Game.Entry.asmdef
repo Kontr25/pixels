@@ -2,9 +2,13 @@
     "name": "Game.Entry",
     "rootNamespace": "Game.Entry",
     "references": [
+        "Game.Ids",
+        "Game.Player",
         "Game.Host",
         "Game.Novel",
         "Game.MainMenu",
+        "Game.Shop",
+        "Game.ShopView",
         "StarterKit.UI",
         "StarterKit.Tooltips"
     ],
