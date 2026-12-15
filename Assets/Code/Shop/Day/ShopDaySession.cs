@@ -4,8 +4,8 @@ using System.Collections.Generic;
 namespace Game.Shop
 {
     /// <summary>
-    /// Живое состояние одного запущенного рабочего дня магазина: текущая фаза, очередь визитов
-    /// и накопленная статистика. Поддерживает как старт нового дня, так и восстановление из спокойной точки.
+    /// Живое состояние одного запущенного рабочего дня магазина: текущая фаза и очередь визитов.
+    /// Накопленная статистика дня хранится в едином источнике — <see cref="ProgressionSection"/>.
     /// </summary>
     public sealed class ShopDaySession
     {
@@ -28,23 +28,18 @@ namespace Game.Shop
         /// Создаёт новую сессию дня для подготовленной непустой очереди визитов. Начинается с утреннего инструктажа.
         /// </summary>
         public ShopDaySession(ShopDayConfig dayConfig, IReadOnlyList<PlannedVisit> visits)
-            : this(dayConfig, visits, ShopDayPhase.MorningBriefing, 0, 0, 0, 0, 0, 0)
+            : this(dayConfig, visits, ShopDayPhase.MorningBriefing, 0)
         {
         }
 
         /// <summary>
-        /// Создаёт сессию дня с заданной начальной фазой, смещением уже завершённых визитов и статистикой.
+        /// Создаёт сессию дня с заданной начальной фазой и смещением уже завершённых визитов.
         /// </summary>
         public ShopDaySession(
             ShopDayConfig dayConfig,
             IReadOnlyList<PlannedVisit> remainingVisits,
             ShopDayPhase initialPhase,
-            int completedVisitsCount,
-            int servedCount,
-            int refusedCount,
-            int failedCount,
-            int totalCoinsDelta,
-            int totalLustDelta)
+            int completedVisitsCount)
         {
             DayConfig = dayConfig != null ? dayConfig : throw new ArgumentNullException(nameof(dayConfig));
 
@@ -58,17 +53,7 @@ namespace Game.Shop
             _completedOffset = completedVisitsCount < 0 ? 0 : completedVisitsCount;
             _localVisitIndex = -1;
             Phase = initialPhase;
-            ServedCount = servedCount < 0 ? 0 : servedCount;
-            RefusedCount = refusedCount < 0 ? 0 : refusedCount;
-            FailedCount = failedCount < 0 ? 0 : failedCount;
-            TotalCoinsDelta = totalCoinsDelta;
-            TotalLustDelta = totalLustDelta;
         }
-
-        /// <summary>
-        /// Изменились фаза, текущий визит или статистика дня.
-        /// </summary>
-        public event Action Changed;
 
         /// <summary>
         /// Конфиг текущего рабочего дня.
@@ -107,31 +92,6 @@ namespace Game.Shop
             _localVisitIndex >= 0 && _localVisitIndex < _visits.Count ? _visits[_localVisitIndex] : null;
 
         /// <summary>
-        /// Сколько гостей успешно обслужено за день.
-        /// </summary>
-        public int ServedCount { get; private set; }
-
-        /// <summary>
-        /// Скольким гостям отказали за день.
-        /// </summary>
-        public int RefusedCount { get; private set; }
-
-        /// <summary>
-        /// Сколько гостей ушли недовольными (нулевое настроение или провал крафта).
-        /// </summary>
-        public int FailedCount { get; private set; }
-
-        /// <summary>
-        /// Суммарное изменение монет по итогам дня.
-        /// </summary>
-        public int TotalCoinsDelta { get; private set; }
-
-        /// <summary>
-        /// Суммарное изменение похоти по итогам дня.
-        /// </summary>
-        public int TotalLustDelta { get; private set; }
-
-        /// <summary>
         /// Завершает утренний инструктаж и переводит день в свободное время («пустой магазин»).
         /// </summary>
         public void CompleteMorningBriefing()
@@ -140,7 +100,6 @@ namespace Game.Shop
                 return;
 
             Phase = ShopDayPhase.FreeTime;
-            Changed?.Invoke();
         }
 
         /// <summary>
@@ -156,39 +115,18 @@ namespace Game.Shop
             _localVisitIndex++;
             visit = _visits[_localVisitIndex];
             Phase = ShopDayPhase.ServingGuest;
-            Changed?.Invoke();
             return true;
         }
 
         /// <summary>
-        /// Фиксирует итог завершённого визита в статистике дня и переводит день в свободное время или конец дня.
+        /// Переводит день из обслуживания в свободное время или конец дня после фиксации итога визита.
         /// </summary>
-        public void CompleteVisit(ServiceOutcome outcome)
+        public void CompleteVisit()
         {
             if (Phase != ShopDayPhase.ServingGuest)
                 return;
 
-            if (outcome == null)
-                throw new ArgumentNullException(nameof(outcome));
-
-            switch (outcome.ResultKind)
-            {
-                case ServiceResultKind.SuccessRegular:
-                case ServiceResultKind.SuccessIdeal:
-                    ServedCount++;
-                    break;
-                case ServiceResultKind.Refused:
-                    RefusedCount++;
-                    break;
-                default:
-                    FailedCount++;
-                    break;
-            }
-
-            TotalCoinsDelta += outcome.CoinsDelta;
-            TotalLustDelta += outcome.LustDelta;
             Phase = HasNextVisit ? ShopDayPhase.FreeTime : ShopDayPhase.DayEnd;
-            Changed?.Invoke();
         }
     }
 }

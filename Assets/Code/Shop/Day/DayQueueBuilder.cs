@@ -174,6 +174,9 @@ namespace Game.Shop
 
             if (dayConfig.FixedVisits.Count > 0)
             {
+                var currentDayIndex = ResolveDayIndex(biomeConfig, dayConfig);
+                var lastBiomeDay = Math.Max(0, biomeConfig.Days.Count - 1);
+
                 for (var index = 0; index < count; index++)
                 {
                     var slot = dayConfig.FixedVisits[index % dayConfig.FixedVisits.Count];
@@ -185,7 +188,7 @@ namespace Game.Shop
                     var skinId = !string.IsNullOrWhiteSpace(slot.FixedSkinId)
                         ? slot.FixedSkinId
                         : DrawSkin(guest, noRepeatSection, random);
-                    visits.Add(new PlannedVisit(guest, skinId, order));
+                    visits.Add(CreateVisitFromFixedSlot(slot, guest, skinId, order, currentDayIndex, lastBiomeDay));
                 }
 
                 return visits;
@@ -314,7 +317,8 @@ namespace Game.Shop
         }
 
         /// <summary>
-        /// Размещает группу визитов в массиве слотов с разрешением коллизий сдвигом вперёд по кругу.
+        /// Размещает группу визитов в массиве слотов: сначала элементы с фиксированной позицией,
+        /// затем случайные, чтобы случайный слот не сдвигал явные <see cref="VisitQueuePlacement.First"/> и <see cref="VisitQueuePlacement.AtIndex"/>.
         /// </summary>
         private static void PlaceGroup(
             PlannedVisit[] slots,
@@ -324,9 +328,72 @@ namespace Game.Shop
             for (var index = 0; index < items.Count; index++)
             {
                 var item = items[index];
+
+                if (item.Placement == VisitQueuePlacement.Random)
+                    continue;
+
                 var target = ResolveSlotIndex(slots, item.Placement, item.PlacementIndex, random);
                 slots[target] = item.Visit;
             }
+
+            for (var index = 0; index < items.Count; index++)
+            {
+                var item = items[index];
+
+                if (item.Placement != VisitQueuePlacement.Random)
+                    continue;
+
+                var target = ResolveSlotIndex(slots, item.Placement, item.PlacementIndex, random);
+                slots[target] = item.Visit;
+            }
+        }
+
+        /// <summary>
+        /// Собирает <see cref="PlannedVisit"/> из слота фиксированного визита с сохранением всех метаданных.
+        /// </summary>
+        private static PlannedVisit CreateVisitFromFixedSlot(
+            FixedVisitSlot slot,
+            GuestAsset guest,
+            string skinId,
+            OrderAsset order,
+            int currentDayIndex,
+            int lastBiomeDay)
+        {
+            if (guest.ClientType == GuestClientType.Scripted)
+            {
+                var lastValidDay = slot.RetryWindowDays == 0
+                    ? lastBiomeDay
+                    : Math.Min(lastBiomeDay, currentDayIndex + slot.RetryWindowDays);
+                return new PlannedVisit(
+                    guest,
+                    skinId,
+                    order,
+                    slot.ScriptedVisitId,
+                    slot.PostServiceInteractiveId,
+                    isRetry: false,
+                    retriesRemainingOnFail: slot.MaxRetries,
+                    lastValidDayIndex: lastValidDay,
+                    retryPlacement: slot.Placement,
+                    retryPlacementIndex: slot.PlacementIndex);
+            }
+
+            return new PlannedVisit(
+                guest,
+                skinId,
+                order,
+                postServiceInteractiveId: slot.PostServiceInteractiveId);
+        }
+
+        /// <summary>
+        /// Находит индекс рабочего дня внутри биома для вычисления окна переноса при резервной пересборке.
+        /// </summary>
+        private static int ResolveDayIndex(BiomeConfig biomeConfig, ShopDayConfig dayConfig)
+        {
+            for (var index = 0; index < biomeConfig.Days.Count; index++)
+                if (biomeConfig.Days[index] == dayConfig)
+                    return index;
+
+            return 0;
         }
 
         /// <summary>

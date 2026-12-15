@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using StarterKit.Tooltips;
 using StarterKit.UI;
 using UnityEngine;
@@ -30,7 +31,13 @@ namespace Game.ShopView
         [SerializeField] private TooltipTrigger _tooltipTrigger;
 
         /// <summary>
-        /// Переключатель состояния слота (скрыт, доступен, отброшен).
+        /// Переключатель видимости содержимого слота (скрыт или виден).
+        /// </summary>
+        [StateSwitcher(typeof(VisibilityState))]
+        [SerializeField] private UIStateSwitcher _visibilitySwitcher;
+
+        /// <summary>
+        /// Переключатель визуального состояния слота (доступен или отброшен).
         /// </summary>
         [StateSwitcher(typeof(ProductSlotState))]
         [SerializeField] private UIStateSwitcher _stateSwitcher;
@@ -81,26 +88,36 @@ namespace Game.ShopView
         }
 
         /// <summary>
-        /// Настраивает слот: иконку, идентификатор подсказки, доступность кнопки и состояние переключателя.
+        /// Настраивает слот: иконку, видимость, визуальное состояние, доступность кнопки и подсказку с рецептом.
         /// </summary>
-        public void Set(string productId, Sprite icon, ProductSlotState state)
+        public void Set(
+            string tooltipId,
+            Sprite icon,
+            ProductSlotState state,
+            IReadOnlyList<ProductRecipeLineViewData> recipeLines = null)
         {
             if (_iconImage != null)
                 _iconImage.sprite = icon;
 
-            if (_tooltipTrigger != null)
-            {
-                if (state == ProductSlotState.Hidden || string.IsNullOrEmpty(productId))
-                    _tooltipTrigger.ClearTooltip();
-                else
-                    _tooltipTrigger.SetTooltip(productId);
-            }
+            if (_visibilitySwitcher != null)
+                _visibilitySwitcher.Set(state == ProductSlotState.Hidden ? VisibilityState.Hidden : VisibilityState.Visible);
 
             if (_stateSwitcher != null)
                 _stateSwitcher.Set(state);
 
             if (_button != null)
-                _button.SetInteractable(state == ProductSlotState.Available);
+                _button.SetInteractable(
+                    state == ProductSlotState.Available || state == ProductSlotState.InsufficientIngredients);
+
+            if (_tooltipTrigger != null)
+            {
+                if (state == ProductSlotState.Hidden || string.IsNullOrEmpty(tooltipId))
+                    _tooltipTrigger.ClearTooltip();
+                else if (recipeLines != null && recipeLines.Count > 0)
+                    _tooltipTrigger.SetTooltip(tooltipId, recipeLines);
+                else
+                    _tooltipTrigger.SetTooltip(tooltipId);
+            }
         }
 
         /// <summary>

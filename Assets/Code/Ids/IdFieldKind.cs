@@ -40,6 +40,16 @@ namespace Game.Ids
         /// <summary>
         /// Ключ заскриптованного визита кампании.
         /// </summary>
-        ScriptedVisit = 6
+        ScriptedVisit = 6,
+
+        /// <summary>
+        /// Ключ ингредиента экономики.
+        /// </summary>
+        Ingredient = 7,
+
+        /// <summary>
+        /// Ключ визуального варианта товара.
+        /// </summary>
+        ProductVariant = 8
     }
 }

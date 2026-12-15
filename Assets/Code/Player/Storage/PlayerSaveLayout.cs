@@ -163,12 +163,11 @@ namespace Game.Player
 
             try
             {
-                File.WriteAllText(temporary, text, Utf8NoBom);
-
                 for (var attempt = 1; ; attempt++)
                 {
                     try
                     {
+                        File.WriteAllText(temporary, text, Utf8NoBom);
                         PutInPlace(temporary, path);
 
                         if (attempt > 1)

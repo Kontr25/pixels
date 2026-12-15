@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 94403c8486c2f5f4cb023a9327bded60, type: 3}
+  m_Name: LabCampaign
+  m_EditorClassIdentifier: Game.Shop::Game.Shop.CampaignConfig
+  _biomes:
+  - {fileID: 11400000, guid: a903abfbf0f765c4ea56f656dc3f9d9f, type: 2}
+  _refuseVariableName: service_refused
+  _moodMax: 100
+  _wrongChoiceMoodPenalty: 25
+  _priorityRewardMultiplier: 2
+  _fallbackLeaveScenes: []
+  _fallbackLeaveTextKeys:
+  - lab.leave.1

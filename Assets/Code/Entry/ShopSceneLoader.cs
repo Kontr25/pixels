@@ -34,6 +34,9 @@ namespace Game.Entry
         /// </summary>
         public async Awaitable<ShopDayView> LoadAsync(CancellationToken cancellationToken)
         {
+            if (cancellationToken.IsCancellationRequested)
+                return null;
+
             if (string.IsNullOrWhiteSpace(_sceneName))
             {
                 Debug.LogError("Не задано имя сцены рабочего дня (ShopDaySceneName) в GameEntry.");

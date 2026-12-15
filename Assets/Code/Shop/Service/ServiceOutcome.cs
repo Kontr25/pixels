@@ -1,7 +1,11 @@
+using System;
+using System.Collections.Generic;
+
 namespace Game.Shop
 {
     /// <summary>
-    /// Неизменяемый итог обслуживания одного гостя: вид результата, изменения валют и имена сцен реакции или ухода.
+    /// Неизменяемый итог обслуживания одного гостя: вид результата, выбранный товар и вариант,
+    /// изменения валют, фактически потраченные ингредиенты и имена сцен реакции или ухода.
     /// </summary>
     public sealed class ServiceOutcome
     {
@@ -16,16 +20,20 @@ namespace Game.Shop
             string reactionScene,
             string extraDialogScene,
             string leaveScene,
-            string leaveTextKey)
+            string leaveTextKey,
+            string variantId = "",
+            IReadOnlyList<RecipeIngredient> consumedIngredients = null)
         {
             ResultKind = resultKind;
             ProductId = productId ?? string.Empty;
+            VariantId = variantId ?? string.Empty;
             CoinsDelta = coinsDelta;
             LustDelta = lustDelta;
             ReactionScene = reactionScene ?? string.Empty;
             ExtraDialogScene = extraDialogScene ?? string.Empty;
             LeaveScene = leaveScene ?? string.Empty;
             LeaveTextKey = leaveTextKey ?? string.Empty;
+            ConsumedIngredients = consumedIngredients ?? Array.Empty<RecipeIngredient>();
         }
 
         /// <summary>
@@ -37,6 +45,11 @@ namespace Game.Shop
         /// Идентификатор выбранного товара или пустая строка при уходе до выбора товара.
         /// </summary>
         public string ProductId { get; }
+
+        /// <summary>
+        /// Идентификатор выбранного визуального варианта товара или пустая строка.
+        /// </summary>
+        public string VariantId { get; }
 
         /// <summary>
         /// Изменение монет игрока (может быть отрицательным при штрафе).
@@ -67,5 +80,10 @@ namespace Game.Shop
         /// Ключ локализации реплики ухода для панели-заглушки.
         /// </summary>
         public string LeaveTextKey { get; }
+
+        /// <summary>
+        /// Список фактически потраченных ингредиентов, подлежащих списанию со склада.
+        /// </summary>
+        public IReadOnlyList<RecipeIngredient> ConsumedIngredients { get; }
     }
 }

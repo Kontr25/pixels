@@ -18,6 +18,11 @@ namespace Game.ShopView
         /// <summary>
         /// Товар проверен как неверный и заблокирован до конца заказа.
         /// </summary>
-        Rejected = 2
+        Rejected = 2,
+
+        /// <summary>
+        /// Для рецепта товара не хватает ингредиентов на складе (визуально приглушён, но кликабелен для докупки).
+        /// </summary>
+        InsufficientIngredients = 3
     }
 }

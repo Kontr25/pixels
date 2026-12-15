@@ -42,6 +42,16 @@ namespace Game.Host
         private int _canContinueGeneration;
 
         /// <summary>
+        /// Количество выполняющихся сейчас фоновых проверок наличия автосохранения.
+        /// </summary>
+        private int _activeAutosaveChecks;
+
+        /// <summary>
+        /// Выполняется ли сейчас откат к контрольной точке.
+        /// </summary>
+        private bool _rollbackInProgress;
+
+        /// <summary>
         /// Создаёт хозяина с проигрывателем сцен, стартовыми данными игрока и носителем сохранений.
         /// Сразу запускает фоновую проверку наличия валидного автосохранения.
         /// </summary>
@@ -77,6 +87,11 @@ namespace Game.Host
         /// Изменилась доступность продолжения сохранённой игры.
         /// </summary>
         public event Action<bool> CanContinueChanged;
+
+        /// <summary>
+        /// Изменился признак выполнения фоновой проверки наличия автосохранения.
+        /// </summary>
+        public event Action<bool> CheckingAutosaveChanged;
 
         /// <summary>
         /// Изменился признак сбоя последней записи сохранения.
@@ -119,6 +134,11 @@ namespace Game.Host
         public bool CanContinue { get; private set; }
 
         /// <summary>
+        /// Выполняется ли сейчас фоновая проверка наличия валидного автосохранения.
+        /// </summary>
+        public bool IsCheckingAutosave { get; private set; }
+
+        /// <summary>
         /// Завершилась ли последняя попытка записи сохранения сбоем.
         /// </summary>
         public bool SaveFailed => _save.SaveFailed;
@@ -151,15 +171,24 @@ namespace Game.Host
         /// </summary>
         public async Awaitable RefreshCanContinueAsync()
         {
-            var generation = _canContinueGeneration;
-            var hasAutosave = await _storage.HasAutosaveAsync();
+            BeginAutosaveCheck();
 
-            if (generation == _canContinueGeneration)
-                SetCanContinue(hasAutosave, advanceGeneration: false);
+            try
+            {
+                var generation = _canContinueGeneration;
+                var hasAutosave = await _storage.HasAutosaveAsync();
+
+                if (generation == _canContinueGeneration)
+                    SetCanContinue(hasAutosave, advanceGeneration: false);
+            }
+            finally
+            {
+                EndAutosaveCheck();
+            }
         }
 
         /// <summary>
-        /// Ожидает завершения всех фоновых операций записи автосохранения.
+        /// Ожидает завершения всех фоновых операций записи автосохранения и служебных файлов.
         /// </summary>
         public Awaitable WaitSaveIdleAsync()
         {
@@ -167,11 +196,11 @@ namespace Game.Host
         }
 
         /// <summary>
-        /// Запрашивает старт новой игры. Принимается только в стадии главного меню.
+        /// Запрашивает старт новой игры. Принимается только в стадии главного меню вне фоновой проверки сейва.
         /// </summary>
         public void StartNewGame()
         {
-            if (Stage != GameStage.Menu)
+            if (Stage != GameStage.Menu || IsCheckingAutosave || _rollbackInProgress)
                 return;
 
             SetStage(GameStage.Transition);
@@ -179,11 +208,11 @@ namespace Game.Host
         }
 
         /// <summary>
-        /// Запрашивает продолжение сохранённой игры. Принимается только в главном меню при <see cref="CanContinue"/>.
+        /// Запрашивает продолжение сохранённой игры. Принимается только в главном меню при готовом <see cref="CanContinue"/>.
         /// </summary>
         public void Continue()
         {
-            if (Stage != GameStage.Menu || !CanContinue)
+            if (Stage != GameStage.Menu || IsCheckingAutosave || _rollbackInProgress || !CanContinue)
                 return;
 
             SetStage(GameStage.Transition);
@@ -191,17 +220,26 @@ namespace Game.Host
         }
 
         /// <summary>
-        /// Подготавливает новую игру: ждёт окончания фоновой записи, сбрасывает проигрыватель сцен,
-        /// очищает старые сохранения на носителе, возвращает данные игрока к стартовым и снимает блокировку сохранений.
+        /// Подготавливает новую игру: ждёт окончания фоновой записи, очищает старые сохранения на носителе,
+        /// сбрасывает проигрыватель сцен, возвращает данные игрока к стартовым и снимает блокировку сохранений.
+        /// Возвращает ложь, если не удалось очистить старые файлы сохранений.
         /// </summary>
-        public async Awaitable PrepareNewGameAsync()
+        public async Awaitable<bool> PrepareNewGameAsync()
         {
             await _save.WhenIdle();
+            var cleared = await _storage.ClearAllAsync();
+
+            if (!cleared)
+            {
+                await RefreshCanContinueAsync();
+                return false;
+            }
+
             await _scenePlayer.Reset();
-            await _storage.ClearAllAsync();
             _player.StartNewGame();
             _save.Unblock();
             SetCanContinue(false, advanceGeneration: true);
+            return true;
         }
 
         /// <summary>
@@ -267,16 +305,25 @@ namespace Game.Host
         }
 
         /// <summary>
-        /// Запрашивает немедленный выход из рабочего дня в главное меню: снимает паузу и обрывает идущую сцену.
+        /// Запрашивает немедленный выход из рабочего дня в главное меню: переводит в переход, обрывает идущую сцену
+        /// и снимает паузу без кратковременного возврата ввода.
         /// </summary>
         public void ExitToMenu()
         {
             if (Stage != GameStage.ShopDay)
                 return;
 
-            SetPause(false);
+            var wasPaused = IsPaused;
+            IsPaused = false;
             SetStage(GameStage.Transition);
             _scenePlayer.Stop();
+
+            if (wasPaused)
+            {
+                _scenePlayer.Hold(false);
+                PauseChanged?.Invoke(false);
+            }
+
             ExitRequested?.Invoke();
         }
 
@@ -390,70 +437,67 @@ namespace Game.Host
         }
 
         /// <summary>
-        /// Сохраняет текущий снимок в служебную точку начала финального дня кампании.
+        /// Сохраняет текущий снимок в служебную точку начала финального дня кампании через общую защищённую очередь.
         /// </summary>
-        public async Awaitable<bool> SaveFinalDayStartAsync()
+        public Awaitable<bool> SaveFinalDayStartAsync()
         {
             if (Stage != GameStage.ShopDay || SavesBlocked)
-                return false;
+                return CompletedBool(false);
 
             var snapshot = _save.TakeCurrentSnapshot();
-            await _save.WhenIdle();
-            return await _storage.WriteFinalDayStartAsync(snapshot);
+            return _save.EnqueueOperation(() => WriteFinalDayStartIfActiveAsync(snapshot));
         }
 
         /// <summary>
-        /// Перезаписывает активное автосохранение сохранённой ранее служебной точкой начала финального дня.
-        /// При отсутствии или порче служебной точки пишет предупреждение и не трогает автосохранение.
+        /// Создаёт служебную точку начала финального дня, если на носителе её ещё нет (например, после сокращения кампании).
         /// </summary>
-        public async Awaitable<bool> RestoreFinalDayStartToAutosaveAsync()
-        {
-            await _save.WhenIdle();
-            var read = await _storage.ReadFinalDayStartAsync();
-
-            if (read.Result != PlayerStateReadResult.Ok)
-            {
-                Debug.LogWarning(
-                    $"Служебная точка начала финального дня недоступна ({read.Result}: {read.Reason}): автосохранение не перезаписано.");
-                return false;
-            }
-
-            var written = await _storage.WriteAutosaveAsync(read.Snapshot);
-            _save.SetSaveFailed(!written);
-
-            if (written)
-                SetCanContinue(true, advanceGeneration: true);
-
-            return written;
-        }
-
-        /// <summary>
-        /// Сохраняет защищённую именованную контрольную точку в спокойной точке рабочего дня.
-        /// </summary>
-        public async Awaitable<bool> SaveCheckpointAsync(string checkpointId)
+        public Awaitable<bool> EnsureFinalDayStartSavedAsync()
         {
             if (Stage != GameStage.ShopDay || SavesBlocked)
-                return false;
+                return CompletedBool(false);
+
+            var snapshot = _save.TakeCurrentSnapshot();
+            return _save.EnqueueOperation(() => EnsureFinalDayStartIfActiveAsync(snapshot));
+        }
+
+        /// <summary>
+        /// Перезаписывает активное автосохранение сохранённой ранее служебной точкой начала финального дня
+        /// через общую защищённую очередь. При отсутствии или порче точки пишет предупреждение и не трогает автосохранение.
+        /// </summary>
+        public Awaitable<bool> RestoreFinalDayStartToAutosaveAsync()
+        {
+            if (Stage != GameStage.ShopDay)
+                return CompletedBool(false);
+
+            return _save.EnqueueOperation(RestoreFinalDayStartIfActiveAsync);
+        }
+
+        /// <summary>
+        /// Сохраняет защищённую именованную контрольную точку в спокойной точке рабочего дня через общую очередь.
+        /// </summary>
+        public Awaitable<bool> SaveCheckpointAsync(string checkpointId)
+        {
+            if (Stage != GameStage.ShopDay || SavesBlocked)
+                return CompletedBool(false);
 
             if (!PlayerSaveLayout.IsValidCheckpointId(checkpointId))
             {
                 Debug.LogError($"Недопустимый идентификатор контрольной точки '{checkpointId}': сохранение отклонено.");
-                return false;
+                return CompletedBool(false);
             }
 
             var snapshot = _save.TakeCurrentSnapshot();
-            await _save.WhenIdle();
-            return await _storage.WriteCheckpointAsync(checkpointId, snapshot);
+            return _save.EnqueueOperation(() => WriteCheckpointIfActiveAsync(checkpointId, snapshot));
         }
 
         /// <summary>
-        /// Выполняет одноразовый откат к контрольной точке: проверяет файл точки, перезаписывает автосохранение,
-        /// удаляет точку, сбрасывает текущий день и сцены, восстанавливает данные и уведомляет через
-        /// <see cref="RollbackRequested"/>. При ошибке чтения текущее состояние и автосохранение не меняются.
+        /// Выполняет одноразовый откат к контрольной точке: проверяет файл точки, блокирует переходы,
+        /// перезаписывает автосохранение, удаляет точку, сбрасывает текущий день и сцены, восстанавливает данные
+        /// и уведомляет через <see cref="RollbackRequested"/>. При ошибке чтения текущее состояние не меняется.
         /// </summary>
         public async Awaitable<bool> RollbackToCheckpointAsync(string checkpointId)
         {
-            if (Stage == GameStage.Transition)
+            if (Stage == GameStage.Transition || _rollbackInProgress)
                 return false;
 
             if (!PlayerSaveLayout.IsValidCheckpointId(checkpointId))
@@ -462,58 +506,87 @@ namespace Game.Host
                 return false;
             }
 
-            await _save.WhenIdle();
-            var read = await _storage.ReadCheckpointAsync(checkpointId);
+            _rollbackInProgress = true;
 
-            if (read.Result != PlayerStateReadResult.Ok)
+            try
             {
-                Debug.LogError(
-                    $"Откат к контрольной точке '{checkpointId}' невозможен ({read.Result}: {read.Reason}).");
-                return false;
+                await _save.WhenIdle();
+                var read = await _storage.ReadCheckpointAsync(checkpointId);
+
+                if (read.Result != PlayerStateReadResult.Ok)
+                {
+                    Debug.LogError(
+                        $"Откат к контрольной точке '{checkpointId}' невозможен ({read.Result}: {read.Reason}).");
+                    return false;
+                }
+
+                if (Stage == GameStage.Transition)
+                    return false;
+
+                var previousStage = Stage;
+                SetStage(GameStage.Transition);
+
+                var written = await _save.EnqueueOperation(() => _storage.WriteAutosaveAsync(read.Snapshot));
+
+                if (!written)
+                {
+                    Debug.LogError(
+                        $"Откат к контрольной точке '{checkpointId}' отменён: не удалось перезаписать автосохранение.");
+                    _save.SetSaveFailed(true);
+                    SetStage(previousStage);
+                    return false;
+                }
+
+                var deleted = await _save.EnqueueOperation(() => _storage.DeleteCheckpointAsync(checkpointId));
+
+                if (!deleted)
+                    Debug.LogWarning(
+                        $"Одноразовая контрольная точка '{checkpointId}' не удалена после отката: откат продолжен.");
+
+                SetCanContinue(true, advanceGeneration: true);
+
+                var wasPaused = IsPaused;
+                IsPaused = false;
+                _scenePlayer.Stop();
+
+                if (wasPaused)
+                {
+                    _scenePlayer.Hold(false);
+                    PauseChanged?.Invoke(false);
+                }
+
+                try
+                {
+                    await _scenePlayer.Reset();
+                }
+                catch
+                {
+                    AbortToMenu();
+                    throw;
+                }
+
+                _save.Restore(read.Snapshot);
+                RollbackRequested?.Invoke();
+                return true;
             }
-
-            var written = await _storage.WriteAutosaveAsync(read.Snapshot);
-
-            if (!written)
+            finally
             {
-                Debug.LogError(
-                    $"Откат к контрольной точке '{checkpointId}' отменён: не удалось перезаписать автосохранение.");
-                _save.SetSaveFailed(true);
-                return false;
+                _rollbackInProgress = false;
             }
-
-            var deleted = await _storage.DeleteCheckpointAsync(checkpointId);
-
-            if (!deleted)
-                Debug.LogWarning(
-                    $"Одноразовая контрольная точка '{checkpointId}' не удалена после отката: откат продолжен.");
-
-            SetCanContinue(true, advanceGeneration: true);
-
-            if (Stage == GameStage.ShopDay)
-                SetPause(false);
-
-            SetStage(GameStage.Transition);
-            _scenePlayer.Stop();
-            await _scenePlayer.Reset();
-            _save.Restore(read.Snapshot);
-            RollbackRequested?.Invoke();
-            return true;
         }
 
         /// <summary>
-        /// Явно удаляет именованную контрольную точку на носителе.
+        /// Явно удаляет именованную контрольную точку на носителе через общую защищённую очередь.
         /// </summary>
-        public async Awaitable<bool> DeleteCheckpointAsync(string checkpointId)
+        public Awaitable<bool> DeleteCheckpointAsync(string checkpointId)
         {
             if (!PlayerSaveLayout.IsValidCheckpointId(checkpointId))
             {
                 Debug.LogError($"Недопустимый идентификатор контрольной точки '{checkpointId}': удаление отклонено.");
-                return false;
+                return CompletedBool(false);
             }
 
-            await _save.WhenIdle();
-            return await _storage.DeleteCheckpointAsync(checkpointId);
+            return _save.EnqueueOperation(() => _storage.DeleteCheckpointAsync(checkpointId));
         }
 
         /// <summary>
@@ -638,6 +711,114 @@ namespace Game.Host
         {
             Stage = stage;
             StageChanged?.Invoke(stage);
+        }
+
+        /// <summary>
+        /// Фиксирует начало фоновой проверки автосохранения и поднимает событие при переходе из покоя.
+        /// </summary>
+        private void BeginAutosaveCheck()
+        {
+            _activeAutosaveChecks++;
+
+            if (IsCheckingAutosave)
+                return;
+
+            IsCheckingAutosave = true;
+            CheckingAutosaveChanged?.Invoke(true);
+        }
+
+        /// <summary>
+        /// Фиксирует завершение фоновой проверки автосохранения и снимает индикатор при отсутствии активных проверок.
+        /// </summary>
+        private void EndAutosaveCheck()
+        {
+            _activeAutosaveChecks = Math.Max(0, _activeAutosaveChecks - 1);
+
+            if (_activeAutosaveChecks > 0 || !IsCheckingAutosave)
+                return;
+
+            IsCheckingAutosave = false;
+            CheckingAutosaveChanged?.Invoke(false);
+        }
+
+        /// <summary>
+        /// Пишет служебную точку начала финального дня, если игра всё ещё в рабочем дне и сохранения не заблокированы.
+        /// </summary>
+        private async Awaitable<bool> WriteFinalDayStartIfActiveAsync(PlayerStateSnapshot snapshot)
+        {
+            if (Stage != GameStage.ShopDay || SavesBlocked)
+                return false;
+
+            return await _storage.WriteFinalDayStartAsync(snapshot);
+        }
+
+        /// <summary>
+        /// Создаёт служебную точку начала финального дня, если файл отсутствует и игра всё ещё в рабочем дне.
+        /// </summary>
+        private async Awaitable<bool> EnsureFinalDayStartIfActiveAsync(PlayerStateSnapshot snapshot)
+        {
+            if (Stage != GameStage.ShopDay || SavesBlocked)
+                return false;
+
+            var existing = await _storage.ReadFinalDayStartAsync();
+
+            if (existing.Result == PlayerStateReadResult.Ok)
+                return true;
+
+            if (Stage != GameStage.ShopDay || SavesBlocked)
+                return false;
+
+            return await _storage.WriteFinalDayStartAsync(snapshot);
+        }
+
+        /// <summary>
+        /// Восстанавливает автосохранение из служебной точки финала, если игра всё ещё находится в рабочем дне.
+        /// </summary>
+        private async Awaitable<bool> RestoreFinalDayStartIfActiveAsync()
+        {
+            if (Stage != GameStage.ShopDay)
+                return false;
+
+            var read = await _storage.ReadFinalDayStartAsync();
+
+            if (read.Result != PlayerStateReadResult.Ok)
+            {
+                Debug.LogWarning(
+                    $"Служебная точка начала финального дня недоступна ({read.Result}: {read.Reason}): автосохранение не перезаписано.");
+                return false;
+            }
+
+            if (Stage != GameStage.ShopDay)
+                return false;
+
+            var written = await _storage.WriteAutosaveAsync(read.Snapshot);
+            _save.SetSaveFailed(!written);
+
+            if (written && Stage == GameStage.ShopDay)
+                SetCanContinue(true, advanceGeneration: true);
+
+            return written;
+        }
+
+        /// <summary>
+        /// Пишет контрольную точку, если игра всё ещё находится в рабочем дне и сохранения не заблокированы.
+        /// </summary>
+        private async Awaitable<bool> WriteCheckpointIfActiveAsync(string checkpointId, PlayerStateSnapshot snapshot)
+        {
+            if (Stage != GameStage.ShopDay || SavesBlocked)
+                return false;
+
+            return await _storage.WriteCheckpointAsync(checkpointId, snapshot);
+        }
+
+        /// <summary>
+        /// Возвращает уже завершённый <see cref="Awaitable{T}"/> с указанным булевым результатом.
+        /// </summary>
+        private static Awaitable<bool> CompletedBool(bool value)
+        {
+            var completion = new AwaitableCompletionSource<bool>();
+            completion.SetResult(value);
+            return completion.Awaitable;
         }
     }
 }

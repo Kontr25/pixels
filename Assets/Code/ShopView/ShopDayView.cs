@@ -53,6 +53,11 @@ namespace Game.ShopView
         [SerializeField] private StateButton _nextGuestButton;
 
         /// <summary>
+        /// Кнопка «Магазин ресурсов» на панели свободного времени (в пустом магазине).
+        /// </summary>
+        [SerializeField] private StateButton _freeTimeResourceShopButton;
+
+        /// <summary>
         /// Панель-заглушка диалога с гостем.
         /// </summary>
         [SerializeField] private DialogStubPanelView _dialogStub;
@@ -83,6 +88,11 @@ namespace Game.ShopView
         [SerializeField] private DayEndPanelView _dayEndPanel;
 
         /// <summary>
+        /// Всплывающая панель магазина ресурсов и обмена валют поверх экрана дня.
+        /// </summary>
+        [SerializeField] private ResourceShopPanelView _resourceShopPanel;
+
+        /// <summary>
         /// Каталог внешнего вида и названий биомов.
         /// </summary>
         private BiomeLookCatalog _biomeLooks;
@@ -96,6 +106,16 @@ namespace Game.ShopView
         /// Каталог внешности и подсказок товаров.
         /// </summary>
         private ProductLookCatalog _productLooks;
+
+        /// <summary>
+        /// Каталог внешности и подсказок визуальных вариантов товаров.
+        /// </summary>
+        private ProductVariantLookCatalog _variantLooks;
+
+        /// <summary>
+        /// Каталог внешности и подсказок ингредиентов.
+        /// </summary>
+        private IngredientLookCatalog _ingredientLooks;
 
         /// <summary>
         /// Исходный спрайт фона сцены на случай, если у биома не задан отдельный фон.
@@ -123,6 +143,11 @@ namespace Game.ShopView
         public event Action NextGuestClicked;
 
         /// <summary>
+        /// Нажата кнопка «Магазин ресурсов» в пустом магазине.
+        /// </summary>
+        public event Action FreeTimeResourceShopClicked;
+
+        /// <summary>
         /// Нажата кнопка «К гипотезам» на заглушке диалога.
         /// </summary>
         public event Action DialogContinueClicked;
@@ -148,6 +173,16 @@ namespace Game.ShopView
         public event Action<int> ProductSlotClicked;
 
         /// <summary>
+        /// Нажата кнопка «Магазин ресурсов» на панели выбора товара.
+        /// </summary>
+        public event Action ProductResourceShopClicked;
+
+        /// <summary>
+        /// Нажата кнопка «Отпустить гостя (не хватает ресурсов)» на панели выбора товара.
+        /// </summary>
+        public event Action ReleaseGuestClicked;
+
+        /// <summary>
         /// Нажата кнопка «Успех» на заглушке крафта.
         /// </summary>
         public event Action CraftSucceedClicked;
@@ -156,6 +191,11 @@ namespace Game.ShopView
         /// Нажата кнопка «Провал» на заглушке крафта.
         /// </summary>
         public event Action CraftFailClicked;
+
+        /// <summary>
+        /// Нажата кнопка «Магазин ресурсов» на заглушке крафта.
+        /// </summary>
+        public event Action CraftResourceShopClicked;
 
         /// <summary>
         /// Нажата кнопка «Продолжить» на заглушке реакции или ухода.
@@ -173,16 +213,25 @@ namespace Game.ShopView
         public event Action ExitToMenuClicked;
 
         /// <summary>
+        /// Всплывающая панель магазина ресурсов и обмена валют экрана дня.
+        /// </summary>
+        public ResourceShopPanelView ResourceShopPanel => _resourceShopPanel;
+
+        /// <summary>
         /// Передаёт каталоги вида, подготавливает все дочерние панели и подписывается на их события.
         /// </summary>
         public void Prepare(
             BiomeLookCatalog biomeLooks,
             GuestLookCatalog guestLooks,
-            ProductLookCatalog productLooks)
+            ProductLookCatalog productLooks,
+            ProductVariantLookCatalog variantLooks = null,
+            IngredientLookCatalog ingredientLooks = null)
         {
             _biomeLooks = biomeLooks;
             _guestLooks = guestLooks;
             _productLooks = productLooks;
+            _variantLooks = variantLooks;
+            _ingredientLooks = ingredientLooks;
 
             if (!_defaultBackgroundCaptured && _backgroundImage != null)
             {
@@ -191,7 +240,10 @@ namespace Game.ShopView
             }
 
             if (_prepared)
+            {
+                _resourceShopPanel?.Prepare(_ingredientLooks);
                 return;
+            }
 
             _prepared = true;
 
@@ -203,12 +255,16 @@ namespace Game.ShopView
             _craftStub?.Prepare();
             _reactionStub?.Prepare();
             _dayEndPanel?.Prepare();
+            _resourceShopPanel?.Prepare(_ingredientLooks);
 
             if (_morningContinueButton != null)
                 _morningContinueButton.Clicked += OnMorningContinueClicked;
 
             if (_nextGuestButton != null)
                 _nextGuestButton.Clicked += OnNextGuestClicked;
+
+            if (_freeTimeResourceShopButton != null)
+                _freeTimeResourceShopButton.Clicked += OnFreeTimeResourceShopClicked;
 
             if (_dialogStub != null)
             {
@@ -223,12 +279,17 @@ namespace Game.ShopView
             }
 
             if (_productPanel != null)
+            {
                 _productPanel.SlotClicked += OnProductSlotClicked;
+                _productPanel.ResourceShopClicked += OnProductResourceShopClicked;
+                _productPanel.ReleaseGuestClicked += OnReleaseGuestClicked;
+            }
 
             if (_craftStub != null)
             {
                 _craftStub.SucceedClicked += OnCraftSucceedClicked;
                 _craftStub.FailClicked += OnCraftFailClicked;
+                _craftStub.ResourceShopClicked += OnCraftResourceShopClicked;
             }
 
             if (_reactionStub != null)
@@ -257,6 +318,9 @@ namespace Game.ShopView
             if (_nextGuestButton != null)
                 _nextGuestButton.Clicked -= OnNextGuestClicked;
 
+            if (_freeTimeResourceShopButton != null)
+                _freeTimeResourceShopButton.Clicked -= OnFreeTimeResourceShopClicked;
+
             if (_dialogStub != null)
             {
                 _dialogStub.ContinueToHypothesesClicked -= OnDialogContinueClicked;
@@ -274,6 +338,8 @@ namespace Game.ShopView
             if (_productPanel != null)
             {
                 _productPanel.SlotClicked -= OnProductSlotClicked;
+                _productPanel.ResourceShopClicked -= OnProductResourceShopClicked;
+                _productPanel.ReleaseGuestClicked -= OnReleaseGuestClicked;
                 _productPanel.DisposeView();
             }
 
@@ -281,6 +347,7 @@ namespace Game.ShopView
             {
                 _craftStub.SucceedClicked -= OnCraftSucceedClicked;
                 _craftStub.FailClicked -= OnCraftFailClicked;
+                _craftStub.ResourceShopClicked -= OnCraftResourceShopClicked;
                 _craftStub.DisposeView();
             }
 
@@ -297,6 +364,7 @@ namespace Game.ShopView
                 _dayEndPanel.DisposeView();
             }
 
+            _resourceShopPanel?.DisposeView();
             _guestWindow?.DisposeView();
             _hud?.DisposeView();
         }
@@ -430,23 +498,30 @@ namespace Game.ShopView
         }
 
         /// <summary>
-        /// Показывает панель выбора товара и обновляет её слоты с подсказками.
+        /// Показывает панель выбора товара, обновляет её слоты с подсказками и видимость кнопки отпуска гостя.
         /// </summary>
-        public void ShowProducts(IReadOnlyList<ProductSlotViewData> slots)
+        public void ShowProducts(IReadOnlyList<ProductSlotViewData> slots, bool canReleaseGuest = false)
         {
-            _productPanel?.Bind(slots, _productLooks);
+            _productPanel?.Bind(slots, _productLooks, _variantLooks, canReleaseGuest);
             SetPanelMode(ShopPanelMode.ProductSelection);
         }
 
         /// <summary>
-        /// Показывает панель-заглушку режима крафта для указанного товара.
+        /// Показывает панель-заглушку режима крафта для указанного товара или его визуального варианта.
         /// </summary>
-        public void ShowCraftStub(string productId)
+        public void ShowCraftStub(string productId, string variantId = "")
         {
             Sprite icon = null;
-            var nameKey = productId;
+            var nameKey = string.IsNullOrEmpty(variantId) ? productId : variantId;
 
-            if (_productLooks != null && _productLooks.TryGetEntry(productId, out var entry))
+            if (!string.IsNullOrEmpty(variantId)
+                && _variantLooks != null
+                && _variantLooks.TryGetEntry(variantId, out var variantEntry))
+            {
+                icon = variantEntry.Icon;
+                nameKey = variantEntry.NameKey;
+            }
+            else if (_productLooks != null && _productLooks.TryGetEntry(productId, out var entry))
             {
                 icon = entry.Icon;
                 nameKey = entry.NameKey;
@@ -494,6 +569,11 @@ namespace Game.ShopView
         private void OnNextGuestClicked(StateButton button) => NextGuestClicked?.Invoke();
 
         /// <summary>
+        /// Пробрасывает нажатие «Магазин ресурсов» в пустом магазине.
+        /// </summary>
+        private void OnFreeTimeResourceShopClicked(StateButton button) => FreeTimeResourceShopClicked?.Invoke();
+
+        /// <summary>
         /// Пробрасывает нажатие «К гипотезам» заглушки диалога.
         /// </summary>
         private void OnDialogContinueClicked() => DialogContinueClicked?.Invoke();
@@ -519,6 +599,16 @@ namespace Game.ShopView
         private void OnProductSlotClicked(int index) => ProductSlotClicked?.Invoke(index);
 
         /// <summary>
+        /// Пробрасывает нажатие «Магазин ресурсов» на панели выбора товара.
+        /// </summary>
+        private void OnProductResourceShopClicked() => ProductResourceShopClicked?.Invoke();
+
+        /// <summary>
+        /// Пробрасывает нажатие «Отпустить гостя (не хватает ресурсов)» на панели выбора товара.
+        /// </summary>
+        private void OnReleaseGuestClicked() => ReleaseGuestClicked?.Invoke();
+
+        /// <summary>
         /// Пробрасывает нажатие «Успех» на заглушке крафта.
         /// </summary>
         private void OnCraftSucceedClicked() => CraftSucceedClicked?.Invoke();
@@ -527,6 +617,11 @@ namespace Game.ShopView
         /// Пробрасывает нажатие «Провал» на заглушке крафта.
         /// </summary>
         private void OnCraftFailClicked() => CraftFailClicked?.Invoke();
+
+        /// <summary>
+        /// Пробрасывает нажатие «Магазин ресурсов» на заглушке крафта.
+        /// </summary>
+        private void OnCraftResourceShopClicked() => CraftResourceShopClicked?.Invoke();
 
         /// <summary>
         /// Пробрасывает нажатие «Продолжить» на заглушке реакции.

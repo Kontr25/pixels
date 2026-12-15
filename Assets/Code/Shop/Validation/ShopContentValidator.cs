@@ -7,7 +7,7 @@ namespace Game.Shop
     /// <summary>
     /// Валидатор готовности контента кампании: собирает все ошибки конфигурации до старта игры
     /// (справочник ключей, кампания, биомы, дни, пулы рядовых, сюжетные и заскриптованные визиты,
-    /// гости, заказы, гипотезы, товары и источники реплик ухода).
+    /// гости, заказы, гипотезы, товары, рецепты, варианты товаров и источники реплик ухода).
     /// </summary>
     public static class ShopContentValidator
     {
@@ -33,23 +33,18 @@ namespace Game.Shop
 
         /// <summary>
         /// Выполняет полную проверку контента кампании и возвращает список всех проблем вместе с множествами
-        /// задействованных идентификаторов для сверки с каталогами вида.
+        /// задействованных идентификаторов для сверки с каталогами вида и экономики.
         /// </summary>
         public static ShopContentValidationResult Validate(
             IdCatalog idCatalog,
             GuestCatalog guestCatalog,
             CampaignConfig campaignConfig)
         {
-            var problems = new List<string>();
-            var biomeIds = new HashSet<string>(StringComparer.Ordinal);
-            var guestSkins = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-            var productIds = new HashSet<string>(StringComparer.Ordinal);
-
-            IdCheck idCheck = null;
+            var state = new ValidationState();
 
             if (idCatalog == null)
             {
-                problems.Add("Не задан каталог идентификаторов (IdCatalog).");
+                state.Problems.Add("Не задан каталог идентификаторов (IdCatalog).");
             }
             else
             {
@@ -57,39 +52,42 @@ namespace Game.Shop
                 idCatalog.CollectProblems(catalogProblems);
 
                 for (var index = 0; index < catalogProblems.Count; index++)
-                    problems.Add($"IdCatalog '{idCatalog.name}': {catalogProblems[index]}");
+                    state.Problems.Add($"IdCatalog '{idCatalog.name}': {catalogProblems[index]}");
 
-                idCheck = new IdCheck(idCatalog);
+                state.IdCheck = new IdCheck(idCatalog);
             }
 
             if (guestCatalog == null)
-                problems.Add("Не задан каталог гостей (GuestCatalog).");
+                state.Problems.Add("Не задан каталог гостей (GuestCatalog).");
 
             if (campaignConfig == null)
-                problems.Add("Не задан конфиг кампании (CampaignConfig).");
+                state.Problems.Add("Не задан конфиг кампании (CampaignConfig).");
 
             if (guestCatalog != null)
-                ValidateGuestCatalog(guestCatalog, idCheck, problems);
+                ValidateGuestCatalog(guestCatalog, state);
 
             if (campaignConfig != null)
-                ValidateCampaignConfig(campaignConfig, guestCatalog, idCheck, problems, biomeIds, guestSkins, productIds);
+                ValidateCampaignConfig(campaignConfig, guestCatalog, state);
 
-            if (idCheck != null && idCheck.HasProblems)
+            if (state.IdCheck != null && state.IdCheck.HasProblems)
             {
-                for (var index = 0; index < idCheck.Problems.Count; index++)
-                    problems.Add($"Неизвестный ключ: {idCheck.Problems[index]}");
+                for (var index = 0; index < state.IdCheck.Problems.Count; index++)
+                    state.Problems.Add($"Неизвестный ключ: {state.IdCheck.Problems[index]}");
             }
 
-            return new ShopContentValidationResult(problems, biomeIds, guestSkins, productIds);
+            return new ShopContentValidationResult(
+                state.Problems,
+                state.BiomeIds,
+                state.GuestSkins,
+                state.ProductIds,
+                state.VariantIds,
+                state.IngredientIds);
         }
 
         /// <summary>
         /// Проверяет реестр гостей на пустые ссылки, пустые и повторяющиеся ключи гостей и скинов.
         /// </summary>
-        private static void ValidateGuestCatalog(
-            GuestCatalog guestCatalog,
-            IdCheck idCheck,
-            List<string> problems)
+        private static void ValidateGuestCatalog(GuestCatalog guestCatalog, ValidationState state)
         {
             var seenGuestIds = new HashSet<string>(StringComparer.Ordinal);
             var guests = guestCatalog.Guests;
@@ -100,30 +98,30 @@ namespace Game.Shop
 
                 if (guest == null)
                 {
-                    problems.Add($"GuestCatalog '{guestCatalog.name}': строка {index} не задана.");
+                    state.Problems.Add($"GuestCatalog '{guestCatalog.name}': строка {index} не задана.");
                     continue;
                 }
 
                 if (string.IsNullOrWhiteSpace(guest.Id))
                 {
-                    problems.Add($"GuestAsset '{guest.name}': пустой идентификатор гостя.");
+                    state.Problems.Add($"GuestAsset '{guest.name}': пустой идентификатор гостя.");
                 }
                 else
                 {
                     if (!seenGuestIds.Add(guest.Id))
-                        problems.Add($"GuestCatalog '{guestCatalog.name}': дубликат гостя '{guest.Id}'.");
+                        state.Problems.Add($"GuestCatalog '{guestCatalog.name}': дубликат гостя '{guest.Id}'.");
 
-                    idCheck?.Check(IdFieldKind.Guest, guest.Id, $"GuestAsset '{guest.name}'._id");
+                    state.IdCheck?.Check(IdFieldKind.Guest, guest.Id, $"GuestAsset '{guest.name}'._id");
                 }
 
-                ValidateGuestSkins(guest, idCheck, problems);
+                ValidateGuestSkins(guest, state);
             }
         }
 
         /// <summary>
         /// Проверяет ключи скинов одного типа гостя на пустоту, дубли и присутствие в каталоге.
         /// </summary>
-        private static void ValidateGuestSkins(GuestAsset guest, IdCheck idCheck, List<string> problems)
+        private static void ValidateGuestSkins(GuestAsset guest, ValidationState state)
         {
             var seenSkins = new HashSet<string>(StringComparer.Ordinal);
             var skins = guest.SkinIds;
@@ -134,14 +132,14 @@ namespace Game.Shop
 
                 if (string.IsNullOrWhiteSpace(skinId))
                 {
-                    problems.Add($"GuestAsset '{guest.name}': пустой SkinId в позиции {index}.");
+                    state.Problems.Add($"GuestAsset '{guest.name}': пустой SkinId в позиции {index}.");
                     continue;
                 }
 
                 if (!seenSkins.Add(skinId))
-                    problems.Add($"GuestAsset '{guest.name}': дубликат SkinId '{skinId}'.");
+                    state.Problems.Add($"GuestAsset '{guest.name}': дубликат SkinId '{skinId}'.");
 
-                idCheck?.Check(IdFieldKind.GuestSkin, skinId, $"GuestAsset '{guest.name}'._skinIds[{index}]");
+                state.IdCheck?.Check(IdFieldKind.GuestSkin, skinId, $"GuestAsset '{guest.name}'._skinIds[{index}]");
             }
         }
 
@@ -151,38 +149,29 @@ namespace Game.Shop
         private static void ValidateCampaignConfig(
             CampaignConfig campaignConfig,
             GuestCatalog guestCatalog,
-            IdCheck idCheck,
-            List<string> problems,
-            HashSet<string> biomeIds,
-            Dictionary<string, HashSet<string>> guestSkins,
-            HashSet<string> productIds)
+            ValidationState state)
         {
             if (string.IsNullOrWhiteSpace(campaignConfig.RefuseVariableName))
-                problems.Add($"CampaignConfig '{campaignConfig.name}': не задано имя переменной отказа (RefuseVariableName).");
+                state.Problems.Add($"CampaignConfig '{campaignConfig.name}': не задано имя переменной отказа (RefuseVariableName).");
 
             if (campaignConfig.MoodMax < 1)
-                problems.Add($"CampaignConfig '{campaignConfig.name}': MoodMax должен быть не меньше 1.");
+                state.Problems.Add($"CampaignConfig '{campaignConfig.name}': MoodMax должен быть не меньше 1.");
 
             if (campaignConfig.WrongChoiceMoodPenalty < 1)
-                problems.Add($"CampaignConfig '{campaignConfig.name}': WrongChoiceMoodPenalty должен быть не меньше 1.");
+                state.Problems.Add($"CampaignConfig '{campaignConfig.name}': WrongChoiceMoodPenalty должен быть не меньше 1.");
 
-            if (campaignConfig.PriorityRewardMultiplier < 1f)
-                problems.Add($"CampaignConfig '{campaignConfig.name}': PriorityRewardMultiplier должен быть не меньше 1.");
+            if (float.IsNaN(campaignConfig.PriorityRewardMultiplier)
+                || float.IsInfinity(campaignConfig.PriorityRewardMultiplier)
+                || campaignConfig.PriorityRewardMultiplier < 1f)
+                state.Problems.Add($"CampaignConfig '{campaignConfig.name}': PriorityRewardMultiplier должен быть не меньше 1.");
 
             var biomes = campaignConfig.Biomes;
 
             if (biomes == null || biomes.Count == 0)
             {
-                problems.Add($"CampaignConfig '{campaignConfig.name}': список биомов кампании пуст.");
+                state.Problems.Add($"CampaignConfig '{campaignConfig.name}': список биомов кампании пуст.");
                 return;
             }
-
-            var seenBiomeIds = new HashSet<string>(StringComparer.Ordinal);
-            var seenDayIds = new HashSet<string>(StringComparer.Ordinal);
-            var seenScriptedIds = new HashSet<string>(StringComparer.Ordinal);
-            var validatedGuests = new HashSet<GuestAsset>();
-            var validatedOrders = new HashSet<OrderAsset>();
-            var validatedLeavePairs = new HashSet<string>(StringComparer.Ordinal);
 
             for (var index = 0; index < biomes.Count; index++)
             {
@@ -190,25 +179,11 @@ namespace Game.Shop
 
                 if (biome == null)
                 {
-                    problems.Add($"CampaignConfig '{campaignConfig.name}': биом {index} не задан.");
+                    state.Problems.Add($"CampaignConfig '{campaignConfig.name}': биом {index} не задан.");
                     continue;
                 }
 
-                ValidateBiomeConfig(
-                    biome,
-                    campaignConfig,
-                    guestCatalog,
-                    idCheck,
-                    seenBiomeIds,
-                    seenDayIds,
-                    seenScriptedIds,
-                    validatedGuests,
-                    validatedOrders,
-                    validatedLeavePairs,
-                    biomeIds,
-                    guestSkins,
-                    productIds,
-                    problems);
+                ValidateBiomeConfig(biome, campaignConfig, guestCatalog, state);
             }
         }
 
@@ -219,29 +194,19 @@ namespace Game.Shop
             BiomeConfig biome,
             CampaignConfig campaignConfig,
             GuestCatalog guestCatalog,
-            IdCheck idCheck,
-            HashSet<string> seenBiomeIds,
-            HashSet<string> seenDayIds,
-            HashSet<string> seenScriptedIds,
-            HashSet<GuestAsset> validatedGuests,
-            HashSet<OrderAsset> validatedOrders,
-            HashSet<string> validatedLeavePairs,
-            HashSet<string> biomeIds,
-            Dictionary<string, HashSet<string>> guestSkins,
-            HashSet<string> productIds,
-            List<string> problems)
+            ValidationState state)
         {
             if (string.IsNullOrWhiteSpace(biome.BiomeId))
             {
-                problems.Add($"BiomeConfig '{biome.name}': пустой BiomeId.");
+                state.Problems.Add($"BiomeConfig '{biome.name}': пустой BiomeId.");
             }
             else
             {
-                if (!seenBiomeIds.Add(biome.BiomeId))
-                    problems.Add($"BiomeConfig '{biome.name}': дубликат BiomeId '{biome.BiomeId}' в кампании.");
+                if (!state.SeenBiomeIds.Add(biome.BiomeId))
+                    state.Problems.Add($"BiomeConfig '{biome.name}': дубликат BiomeId '{biome.BiomeId}' в кампании.");
 
-                idCheck?.Check(IdFieldKind.Biome, biome.BiomeId, $"BiomeConfig '{biome.name}'._biomeId");
-                biomeIds.Add(biome.BiomeId);
+                state.IdCheck?.Check(IdFieldKind.Biome, biome.BiomeId, $"BiomeConfig '{biome.name}'._biomeId");
+                state.BiomeIds.Add(biome.BiomeId);
             }
 
             var days = biome.Days;
@@ -249,7 +214,7 @@ namespace Game.Shop
 
             if (days == null || days.Count == 0)
             {
-                problems.Add($"BiomeConfig '{biome.name}': список дней биома пуст.");
+                state.Problems.Add($"BiomeConfig '{biome.name}': список дней биома пуст.");
             }
             else
             {
@@ -259,41 +224,18 @@ namespace Game.Shop
 
                     if (day == null)
                     {
-                        problems.Add($"BiomeConfig '{biome.name}': день {index} не задан.");
+                        state.Problems.Add($"BiomeConfig '{biome.name}': день {index} не задан.");
                         continue;
                     }
 
                     if (day.RegularMaxCount > 0)
                         anyDayUsesRegular = true;
 
-                    ValidateDayConfig(
-                        day,
-                        campaignConfig,
-                        guestCatalog,
-                        idCheck,
-                        seenDayIds,
-                        seenScriptedIds,
-                        validatedGuests,
-                        validatedOrders,
-                        validatedLeavePairs,
-                        guestSkins,
-                        productIds,
-                        problems);
+                    ValidateDayConfig(day, campaignConfig, guestCatalog, state);
                 }
             }
 
-            ValidateBiomeRegularPool(
-                biome,
-                anyDayUsesRegular,
-                campaignConfig,
-                guestCatalog,
-                idCheck,
-                validatedGuests,
-                validatedOrders,
-                validatedLeavePairs,
-                guestSkins,
-                productIds,
-                problems);
+            ValidateBiomeRegularPool(biome, anyDayUsesRegular, campaignConfig, guestCatalog, state);
         }
 
         /// <summary>
@@ -304,13 +246,7 @@ namespace Game.Shop
             bool anyDayUsesRegular,
             CampaignConfig campaignConfig,
             GuestCatalog guestCatalog,
-            IdCheck idCheck,
-            HashSet<GuestAsset> validatedGuests,
-            HashSet<OrderAsset> validatedOrders,
-            HashSet<string> validatedLeavePairs,
-            Dictionary<string, HashSet<string>> guestSkins,
-            HashSet<string> productIds,
-            List<string> problems)
+            ValidationState state)
         {
             var regularIds = biome.RegularGuestIds;
             var seenInBiome = new HashSet<string>(StringComparer.Ordinal);
@@ -322,49 +258,43 @@ namespace Game.Shop
 
                 if (string.IsNullOrWhiteSpace(guestId))
                 {
-                    problems.Add($"BiomeConfig '{biome.name}': пустой ключ в RegularGuestIds[{index}].");
+                    state.Problems.Add($"BiomeConfig '{biome.name}': пустой ключ в RegularGuestIds[{index}].");
                     continue;
                 }
 
                 if (!seenInBiome.Add(guestId))
-                    problems.Add($"BiomeConfig '{biome.name}': дубликат рядового гостя '{guestId}' в RegularGuestIds.");
+                    state.Problems.Add($"BiomeConfig '{biome.name}': дубликат рядового гостя '{guestId}' в RegularGuestIds.");
 
-                idCheck?.Check(IdFieldKind.Guest, guestId, $"BiomeConfig '{biome.name}'._regularGuestIds[{index}]");
+                state.IdCheck?.Check(IdFieldKind.Guest, guestId, $"BiomeConfig '{biome.name}'._regularGuestIds[{index}]");
 
                 var guest = guestCatalog != null ? guestCatalog.FindById(guestId) : null;
 
                 if (guest == null)
                 {
                     if (guestCatalog != null)
-                        problems.Add($"BiomeConfig '{biome.name}': рядовой гость '{guestId}' не найден в GuestCatalog.");
+                        state.Problems.Add($"BiomeConfig '{biome.name}': рядовой гость '{guestId}' не найден в GuestCatalog.");
 
                     continue;
                 }
 
                 if (guest.ClientType != GuestClientType.Regular)
                 {
-                    problems.Add(
+                    state.Problems.Add(
                         $"BiomeConfig '{biome.name}': гость '{guestId}' имеет тип {guest.ClientType}, но в RegularGuestIds допускаются только Regular.");
                     continue;
                 }
 
                 validRegularCount++;
 
-                if (validatedGuests.Add(guest))
-                    RegisterParticipatingGuest(guest, guestSkins, problems);
-
-                ValidateGuestAllowedOrders(
-                    guest,
-                    campaignConfig,
-                    idCheck,
-                    validatedOrders,
-                    validatedLeavePairs,
-                    productIds,
-                    problems);
+                if (state.ValidatedGuests.Add(guest))
+                {
+                    RegisterParticipatingGuest(guest, state);
+                    ValidateGuestAllowedOrders(guest, campaignConfig, state);
+                }
             }
 
             if (anyDayUsesRegular && validRegularCount == 0)
-                problems.Add(
+                state.Problems.Add(
                     $"BiomeConfig '{biome.name}': пул RegularGuestIds пуст, хотя в днях биома заданы рядовые гости.");
         }
 
@@ -375,61 +305,38 @@ namespace Game.Shop
             ShopDayConfig dayConfig,
             CampaignConfig campaignConfig,
             GuestCatalog guestCatalog,
-            IdCheck idCheck,
-            HashSet<string> seenDayIds,
-            HashSet<string> seenScriptedIds,
-            HashSet<GuestAsset> validatedGuests,
-            HashSet<OrderAsset> validatedOrders,
-            HashSet<string> validatedLeavePairs,
-            Dictionary<string, HashSet<string>> guestSkins,
-            HashSet<string> productIds,
-            List<string> problems)
+            ValidationState state)
         {
             if (string.IsNullOrWhiteSpace(dayConfig.DayId))
             {
-                problems.Add($"ShopDayConfig '{dayConfig.name}': пустой DayId.");
+                state.Problems.Add($"ShopDayConfig '{dayConfig.name}': пустой DayId.");
             }
             else
             {
-                if (!seenDayIds.Add(dayConfig.DayId))
-                    problems.Add($"ShopDayConfig '{dayConfig.name}': дубликат DayId '{dayConfig.DayId}' в кампании.");
+                if (!state.SeenDayIds.Add(dayConfig.DayId))
+                    state.Problems.Add($"ShopDayConfig '{dayConfig.name}': дубликат DayId '{dayConfig.DayId}' в кампании.");
 
-                idCheck?.Check(IdFieldKind.Day, dayConfig.DayId, $"ShopDayConfig '{dayConfig.name}'._dayId");
+                state.IdCheck?.Check(IdFieldKind.Day, dayConfig.DayId, $"ShopDayConfig '{dayConfig.name}'._dayId");
             }
 
             if (dayConfig.RegularMinCount < 0)
-                problems.Add($"ShopDayConfig '{dayConfig.name}': RegularMinCount не может быть отрицательным.");
+                state.Problems.Add($"ShopDayConfig '{dayConfig.name}': RegularMinCount не может быть отрицательным.");
 
             if (dayConfig.RegularMaxCount < dayConfig.RegularMinCount)
-                problems.Add(
+                state.Problems.Add(
                     $"ShopDayConfig '{dayConfig.name}': RegularMaxCount ({dayConfig.RegularMaxCount}) меньше RegularMinCount ({dayConfig.RegularMinCount}).");
 
             var fixedVisits = dayConfig.FixedVisits;
 
             if (dayConfig.RegularMinCount == 0 && (fixedVisits == null || fixedVisits.Count == 0))
-                problems.Add(
+                state.Problems.Add(
                     $"ShopDayConfig '{dayConfig.name}': возможен день с 0 гостей (RegularMinCount == 0 и FixedVisits пуст).");
 
             if (fixedVisits == null)
                 return;
 
             for (var index = 0; index < fixedVisits.Count; index++)
-            {
-                ValidateFixedVisitSlot(
-                    dayConfig,
-                    fixedVisits[index],
-                    index,
-                    campaignConfig,
-                    guestCatalog,
-                    idCheck,
-                    seenScriptedIds,
-                    validatedGuests,
-                    validatedOrders,
-                    validatedLeavePairs,
-                    guestSkins,
-                    productIds,
-                    problems);
-            }
+                ValidateFixedVisitSlot(dayConfig, fixedVisits[index], index, campaignConfig, guestCatalog, state);
         }
 
         /// <summary>
@@ -441,74 +348,60 @@ namespace Game.Shop
             int index,
             CampaignConfig campaignConfig,
             GuestCatalog guestCatalog,
-            IdCheck idCheck,
-            HashSet<string> seenScriptedIds,
-            HashSet<GuestAsset> validatedGuests,
-            HashSet<OrderAsset> validatedOrders,
-            HashSet<string> validatedLeavePairs,
-            Dictionary<string, HashSet<string>> guestSkins,
-            HashSet<string> productIds,
-            List<string> problems)
+            ValidationState state)
         {
             var context = $"ShopDayConfig '{dayConfig.name}'._fixedVisits[{index}]";
 
             if (slot == null)
             {
-                problems.Add($"{context}: слот не задан.");
+                state.Problems.Add($"{context}: слот не задан.");
                 return;
             }
 
             if (slot.Placement == VisitQueuePlacement.AtIndex && slot.PlacementIndex < 1)
-                problems.Add($"{context}: PlacementIndex должен быть не меньше 1.");
+                state.Problems.Add($"{context}: PlacementIndex должен быть не меньше 1.");
 
             if (string.IsNullOrWhiteSpace(slot.GuestId))
             {
-                problems.Add($"{context}: пустой GuestId.");
+                state.Problems.Add($"{context}: пустой GuestId.");
                 return;
             }
 
-            idCheck?.Check(IdFieldKind.Guest, slot.GuestId, $"{context}._guestId");
+            state.IdCheck?.Check(IdFieldKind.Guest, slot.GuestId, $"{context}._guestId");
 
             var guest = guestCatalog != null ? guestCatalog.FindById(slot.GuestId) : null;
 
             if (guest == null)
             {
                 if (guestCatalog != null)
-                    problems.Add($"{context}: гость '{slot.GuestId}' не найден в GuestCatalog.");
+                    state.Problems.Add($"{context}: гость '{slot.GuestId}' не найден в GuestCatalog.");
 
                 return;
             }
 
             if (guest.ClientType == GuestClientType.Regular)
             {
-                problems.Add(
+                state.Problems.Add(
                     $"{context}: рядовой гость '{slot.GuestId}' не допускается в FixedVisits (рядовые настраиваются пулом биома).");
                 return;
             }
 
-            if (validatedGuests.Add(guest))
-                RegisterParticipatingGuest(guest, guestSkins, problems);
+            if (state.ValidatedGuests.Add(guest))
+                RegisterParticipatingGuest(guest, state);
 
             if (guest.ClientType == GuestClientType.Scripted)
-                ValidateScriptedSlotFields(slot, guest, context, idCheck, seenScriptedIds, problems);
+                ValidateScriptedSlotFields(slot, guest, context, state);
             else if (!string.IsNullOrWhiteSpace(slot.FixedSkinId))
-                ValidateFixedSkin(slot.FixedSkinId, guest, context, idCheck, problems);
+                ValidateFixedSkin(slot.FixedSkinId, guest, context, state);
 
             if (slot.FixedOrder != null)
             {
-                ValidateOrderOnce(slot.FixedOrder, idCheck, validatedOrders, productIds, problems);
-                ValidateLeaveSourceOnce(slot.FixedOrder, guest, campaignConfig, validatedLeavePairs, problems);
+                ValidateOrderOnce(slot.FixedOrder, state);
+                ValidateLeaveSourceOnce(slot.FixedOrder, guest, campaignConfig, state);
             }
             else if (guest.ClientType == GuestClientType.Story)
             {
-                ValidateGuestAllowedOrders(
-                    guest,
-                    campaignConfig,
-                    idCheck,
-                    validatedOrders,
-                    validatedLeavePairs,
-                    productIds,
-                    problems);
+                ValidateGuestAllowedOrders(guest, campaignConfig, state);
             }
         }
 
@@ -519,35 +412,33 @@ namespace Game.Shop
             FixedVisitSlot slot,
             GuestAsset guest,
             string context,
-            IdCheck idCheck,
-            HashSet<string> seenScriptedIds,
-            List<string> problems)
+            ValidationState state)
         {
             if (string.IsNullOrWhiteSpace(slot.ScriptedVisitId))
             {
-                problems.Add($"{context}: для заскриптованного визита не задан ScriptedVisitId.");
+                state.Problems.Add($"{context}: для заскриптованного визита не задан ScriptedVisitId.");
             }
             else
             {
-                if (!seenScriptedIds.Add(slot.ScriptedVisitId))
-                    problems.Add($"{context}: дубликат ScriptedVisitId '{slot.ScriptedVisitId}' в кампании.");
+                if (!state.SeenScriptedIds.Add(slot.ScriptedVisitId))
+                    state.Problems.Add($"{context}: дубликат ScriptedVisitId '{slot.ScriptedVisitId}' в кампании.");
 
-                idCheck?.Check(IdFieldKind.ScriptedVisit, slot.ScriptedVisitId, $"{context}._scriptedVisitId");
+                state.IdCheck?.Check(IdFieldKind.ScriptedVisit, slot.ScriptedVisitId, $"{context}._scriptedVisitId");
             }
 
             if (slot.FixedOrder == null)
-                problems.Add($"{context}: для заскриптованного визита обязателен FixedOrder.");
+                state.Problems.Add($"{context}: для заскриптованного визита обязателен FixedOrder.");
 
             if (string.IsNullOrWhiteSpace(slot.FixedSkinId))
-                problems.Add($"{context}: для заскриптованного визита обязателен FixedSkinId.");
+                state.Problems.Add($"{context}: для заскриптованного визита обязателен FixedSkinId.");
             else
-                ValidateFixedSkin(slot.FixedSkinId, guest, context, idCheck, problems);
+                ValidateFixedSkin(slot.FixedSkinId, guest, context, state);
 
             if (slot.MaxRetries < 0)
-                problems.Add($"{context}: MaxRetries не может быть отрицательным.");
+                state.Problems.Add($"{context}: MaxRetries не может быть отрицательным.");
 
             if (slot.RetryWindowDays < 0)
-                problems.Add($"{context}: RetryWindowDays не может быть отрицательным.");
+                state.Problems.Add($"{context}: RetryWindowDays не может быть отрицательным.");
         }
 
         /// <summary>
@@ -557,36 +448,32 @@ namespace Game.Shop
             string fixedSkinId,
             GuestAsset guest,
             string context,
-            IdCheck idCheck,
-            List<string> problems)
+            ValidationState state)
         {
-            idCheck?.Check(IdFieldKind.GuestSkin, fixedSkinId, $"{context}._fixedSkinId");
+            state.IdCheck?.Check(IdFieldKind.GuestSkin, fixedSkinId, $"{context}._fixedSkinId");
 
             for (var index = 0; index < guest.SkinIds.Count; index++)
                 if (string.Equals(guest.SkinIds[index], fixedSkinId, StringComparison.Ordinal))
                     return;
 
-            problems.Add($"{context}: скин '{fixedSkinId}' не входит в SkinIds гостя '{guest.Id}'.");
+            state.Problems.Add($"{context}: скин '{fixedSkinId}' не входит в SkinIds гостя '{guest.Id}'.");
         }
 
         /// <summary>
         /// Проверяет, что у участвующего гостя есть хотя бы один скин, и регистрирует его скины для сверки вида.
         /// </summary>
-        private static void RegisterParticipatingGuest(
-            GuestAsset guest,
-            Dictionary<string, HashSet<string>> guestSkins,
-            List<string> problems)
+        private static void RegisterParticipatingGuest(GuestAsset guest, ValidationState state)
         {
             if (guest.SkinIds.Count == 0)
-                problems.Add($"GuestAsset '{guest.name}': список SkinIds пуст.");
+                state.Problems.Add($"GuestAsset '{guest.name}': список SkinIds пуст.");
 
             if (string.IsNullOrWhiteSpace(guest.Id))
                 return;
 
-            if (!guestSkins.TryGetValue(guest.Id, out var skins))
+            if (!state.GuestSkins.TryGetValue(guest.Id, out var skins))
             {
                 skins = new HashSet<string>(StringComparer.Ordinal);
-                guestSkins[guest.Id] = skins;
+                state.GuestSkins[guest.Id] = skins;
             }
 
             for (var index = 0; index < guest.SkinIds.Count; index++)
@@ -600,17 +487,13 @@ namespace Game.Shop
         private static void ValidateGuestAllowedOrders(
             GuestAsset guest,
             CampaignConfig campaignConfig,
-            IdCheck idCheck,
-            HashSet<OrderAsset> validatedOrders,
-            HashSet<string> validatedLeavePairs,
-            HashSet<string> productIds,
-            List<string> problems)
+            ValidationState state)
         {
             var allowed = guest.AllowedOrders;
 
             if (allowed.Count == 0)
             {
-                problems.Add($"GuestAsset '{guest.name}': список AllowedOrders пуст при отсутствии FixedOrder.");
+                state.Problems.Add($"GuestAsset '{guest.name}': список AllowedOrders пуст при отсутствии FixedOrder.");
                 return;
             }
 
@@ -622,40 +505,45 @@ namespace Game.Shop
 
                 if (order == null)
                 {
-                    problems.Add($"GuestAsset '{guest.name}': пустая ссылка в AllowedOrders[{index}].");
+                    state.Problems.Add($"GuestAsset '{guest.name}': пустая ссылка в AllowedOrders[{index}].");
                     continue;
                 }
 
                 if (!string.IsNullOrWhiteSpace(order.Id) && !seenOrderIds.Add(order.Id))
-                    problems.Add($"GuestAsset '{guest.name}': дубликат заказа '{order.Id}' в AllowedOrders.");
+                    state.Problems.Add($"GuestAsset '{guest.name}': дубликат заказа '{order.Id}' в AllowedOrders.");
 
-                ValidateOrderOnce(order, idCheck, validatedOrders, productIds, problems);
-                ValidateLeaveSourceOnce(order, guest, campaignConfig, validatedLeavePairs, problems);
+                ValidateOrderOnce(order, state);
+                ValidateLeaveSourceOnce(order, guest, campaignConfig, state);
             }
         }
 
         /// <summary>
-        /// Проверяет структуру одного заказа (один раз за проход валидации).
+        /// Проверяет структуру одного заказа (один раз за проход валидации) и уникальность его ID в кампании.
         /// </summary>
-        private static void ValidateOrderOnce(
-            OrderAsset order,
-            IdCheck idCheck,
-            HashSet<OrderAsset> validatedOrders,
-            HashSet<string> productIds,
-            List<string> problems)
+        private static void ValidateOrderOnce(OrderAsset order, ValidationState state)
         {
-            if (!validatedOrders.Add(order))
+            if (!state.ValidatedOrders.Add(order))
                 return;
 
             if (string.IsNullOrWhiteSpace(order.Id))
-                problems.Add($"OrderAsset '{order.name}': пустой идентификатор заказа.");
+            {
+                state.Problems.Add($"OrderAsset '{order.name}': пустой идентификатор заказа.");
+            }
             else
-                idCheck?.Check(IdFieldKind.Order, order.Id, $"OrderAsset '{order.name}'._id");
+            {
+                if (state.SeenOrderById.TryGetValue(order.Id, out var existingOrder) && existingOrder != order)
+                    state.Problems.Add(
+                        $"OrderAsset '{order.name}': дубликат идентификатора заказа '{order.Id}' в кампании (уже используется в '{existingOrder.name}').");
+                else
+                    state.SeenOrderById[order.Id] = order;
+
+                state.IdCheck?.Check(IdFieldKind.Order, order.Id, $"OrderAsset '{order.name}'._id");
+            }
 
             var hypotheses = order.Hypotheses;
 
             if (hypotheses.Count < MinHypotheses || hypotheses.Count > MaxHypotheses)
-                problems.Add(
+                state.Problems.Add(
                     $"OrderAsset '{order.name}': число гипотез должно быть от {MinHypotheses} до {MaxHypotheses} (сейчас {hypotheses.Count}).");
 
             var hasValidHypothesis = false;
@@ -667,12 +555,12 @@ namespace Game.Shop
 
                 if (hypothesis == null)
                 {
-                    problems.Add($"OrderAsset '{order.name}': гипотеза {index} не задана.");
+                    state.Problems.Add($"OrderAsset '{order.name}': гипотеза {index} не задана.");
                     continue;
                 }
 
                 if (string.IsNullOrWhiteSpace(hypothesis.TextKey))
-                    problems.Add($"OrderAsset '{order.name}': у гипотезы {index} пустой TextKey.");
+                    state.Problems.Add($"OrderAsset '{order.name}': у гипотезы {index} пустой TextKey.");
 
                 if (hypothesis.Role == DeductionOptionRole.Wrong)
                     continue;
@@ -682,51 +570,39 @@ namespace Game.Shop
 
                 if (usesOwnProducts)
                 {
-                    ValidateProductList(
-                        hypothesis.Products,
-                        $"OrderAsset '{order.name}', гипотеза {index}",
-                        idCheck,
-                        productIds,
-                        problems);
+                    ValidateProductList(hypothesis.Products, $"OrderAsset '{order.name}', гипотеза {index}", state);
                 }
                 else if (!defaultListValidated)
                 {
                     defaultListValidated = true;
-                    ValidateProductList(
-                        order.DefaultProducts,
-                        $"OrderAsset '{order.name}', общий список товаров",
-                        idCheck,
-                        productIds,
-                        problems);
+                    ValidateProductList(order.DefaultProducts, $"OrderAsset '{order.name}', общий список товаров", state);
                 }
             }
 
             if (hypotheses.Count > 0 && !hasValidHypothesis)
-                problems.Add($"OrderAsset '{order.name}': нет ни одной допустимой или приоритетной гипотезы.");
+                state.Problems.Add($"OrderAsset '{order.name}': нет ни одной допустимой или приоритетной гипотезы.");
         }
 
         /// <summary>
-        /// Проверяет список вариантов товаров (от 1 до 6, без пропусков и дублей, минимум один верный товар).
+        /// Проверяет список вариантов товаров (от 1 до 6, уникальность пар (ProductId, VariantId), минимум один верный товар)
+        /// и валидирует участвующие товары, их рецепты и варианты.
         /// </summary>
         private static void ValidateProductList(
             IReadOnlyList<OrderProductOption> options,
             string context,
-            IdCheck idCheck,
-            HashSet<string> productIds,
-            List<string> problems)
+            ValidationState state)
         {
             if (options == null || options.Count < MinProducts || options.Count > MaxProducts)
             {
                 var count = options != null ? options.Count : 0;
-                problems.Add($"{context}: число товаров должно быть от {MinProducts} до {MaxProducts} (сейчас {count}).");
+                state.Problems.Add($"{context}: число товаров должно быть от {MinProducts} до {MaxProducts} (сейчас {count}).");
 
                 if (options == null || options.Count == 0)
                     return;
             }
 
             var hasValidProduct = false;
-            var seenAssets = new HashSet<ProductAsset>();
-            var seenIds = new HashSet<string>(StringComparer.Ordinal);
+            var seenOptionKeys = new HashSet<string>(StringComparer.Ordinal);
 
             for (var index = 0; index < options.Count; index++)
             {
@@ -734,7 +610,7 @@ namespace Game.Shop
 
                 if (option == null)
                 {
-                    problems.Add($"{context}: вариант товара {index} не задан.");
+                    state.Problems.Add($"{context}: вариант товара {index} не задан.");
                     continue;
                 }
 
@@ -745,29 +621,193 @@ namespace Game.Shop
 
                 if (product == null)
                 {
-                    problems.Add($"{context}: в варианте {index} не задан ProductAsset.");
+                    state.Problems.Add($"{context}: в варианте {index} не задан ProductAsset.");
                     continue;
                 }
 
-                if (!seenAssets.Add(product))
-                    problems.Add($"{context}: товар '{product.name}' указан повторно.");
+                ValidateProductAssetOnce(product, state);
 
-                if (string.IsNullOrWhiteSpace(product.Id))
+                var variantId = option.VariantId;
+
+                if (!string.IsNullOrWhiteSpace(variantId))
                 {
-                    problems.Add($"ProductAsset '{product.name}': пустой идентификатор товара.");
+                    state.IdCheck?.Check(IdFieldKind.ProductVariant, variantId, $"{context}[{index}]._variantId");
+                    state.VariantIds.Add(variantId);
+
+                    if (product.FindVariant(variantId) == null)
+                        state.Problems.Add(
+                            $"{context}: вариант '{variantId}' не найден в списке Variants товара '{product.name}'.");
                 }
-                else
-                {
-                    if (!seenIds.Add(product.Id))
-                        problems.Add($"{context}: дубликат идентификатора товара '{product.Id}'.");
 
-                    idCheck?.Check(IdFieldKind.Product, product.Id, $"ProductAsset '{product.name}'._id");
-                    productIds.Add(product.Id);
+                if (!string.IsNullOrWhiteSpace(product.Id))
+                {
+                    var pairKey = product.Id + "\0" + variantId;
+
+                    if (!seenOptionKeys.Add(pairKey))
+                    {
+                        var label = string.IsNullOrEmpty(variantId)
+                            ? $"'{product.Id}'"
+                            : $"('{product.Id}', '{variantId}')";
+                        state.Problems.Add($"{context}: дубликат товара {label} в одном списке выбора.");
+                    }
                 }
             }
 
             if (!hasValidProduct)
-                problems.Add($"{context}: нет ни одного допустимого или приоритетного товара.");
+                state.Problems.Add($"{context}: нет ни одного допустимого или приоритетного товара.");
+        }
+
+        /// <summary>
+        /// Проверяет ассет товара один раз за проход валидации: уникальный ID, базовый рецепт и все варианты.
+        /// </summary>
+        private static void ValidateProductAssetOnce(ProductAsset product, ValidationState state)
+        {
+            if (!state.ValidatedProducts.Add(product))
+                return;
+
+            if (string.IsNullOrWhiteSpace(product.Id))
+            {
+                state.Problems.Add($"ProductAsset '{product.name}': пустой идентификатор товара.");
+            }
+            else
+            {
+                if (state.SeenProductById.TryGetValue(product.Id, out var existingProduct) && existingProduct != product)
+                {
+                    if (state.ReportedDuplicateProducts.Add(product))
+                        state.Problems.Add(
+                            $"ProductAsset '{product.name}': дубликат идентификатора товара '{product.Id}' в кампании (уже используется в '{existingProduct.name}').");
+                }
+                else
+                {
+                    state.SeenProductById[product.Id] = product;
+                }
+
+                state.IdCheck?.Check(IdFieldKind.Product, product.Id, $"ProductAsset '{product.name}'._id");
+                state.ProductIds.Add(product.Id);
+            }
+
+            var baseAmounts = ValidateRecipeList(
+                product.BaseRecipe,
+                $"ProductAsset '{product.name}'.BaseRecipe",
+                state);
+
+            ValidateProductVariants(product, baseAmounts, state);
+        }
+
+        /// <summary>
+        /// Проверяет список строк рецепта на пустые ключи, дубликаты и положительное количество ингредиентов.
+        /// Возвращает словарь сумм по ключам для проверки переполнения при сложении с вариантами.
+        /// </summary>
+        private static Dictionary<string, int> ValidateRecipeList(
+            IReadOnlyList<RecipeIngredient> recipe,
+            string context,
+            ValidationState state)
+        {
+            var amounts = new Dictionary<string, int>(StringComparer.Ordinal);
+
+            if (recipe == null)
+                return amounts;
+
+            for (var index = 0; index < recipe.Count; index++)
+            {
+                var item = recipe[index];
+                var itemContext = $"{context}[{index}]";
+
+                if (item == null)
+                {
+                    state.Problems.Add($"{itemContext}: строка рецепта не задана.");
+                    continue;
+                }
+
+                if (string.IsNullOrWhiteSpace(item.IngredientId))
+                {
+                    state.Problems.Add($"{itemContext}: пустой IngredientId.");
+                    continue;
+                }
+
+                if (item.Amount < 1)
+                    state.Problems.Add($"{itemContext}: количество '{item.IngredientId}' должно быть не меньше 1 (сейчас {item.Amount}).");
+
+                if (!amounts.TryAdd(item.IngredientId, item.Amount))
+                    state.Problems.Add($"{itemContext}: дубликат ингредиента '{item.IngredientId}' в одном рецепте.");
+
+                state.IdCheck?.Check(IdFieldKind.Ingredient, item.IngredientId, $"{itemContext}._ingredientId");
+                state.IngredientIds.Add(item.IngredientId);
+            }
+
+            return amounts;
+        }
+
+        /// <summary>
+        /// Проверяет все визуальные варианты товара: уникальность ключей, корректность режима рецепта и переполнение сумм.
+        /// </summary>
+        private static void ValidateProductVariants(
+            ProductAsset product,
+            Dictionary<string, int> baseAmounts,
+            ValidationState state)
+        {
+            var variants = product.Variants;
+
+            if (variants == null)
+                return;
+
+            var seenLocalVariants = new HashSet<string>(StringComparer.Ordinal);
+
+            for (var index = 0; index < variants.Count; index++)
+            {
+                var variant = variants[index];
+                var context = $"ProductAsset '{product.name}'.Variants[{index}]";
+
+                if (variant == null)
+                {
+                    state.Problems.Add($"{context}: вариант не задан.");
+                    continue;
+                }
+
+                if (string.IsNullOrWhiteSpace(variant.VariantId))
+                {
+                    state.Problems.Add($"{context}: пустой VariantId.");
+                }
+                else
+                {
+                    if (!seenLocalVariants.Add(variant.VariantId))
+                        state.Problems.Add($"{context}: дубликат VariantId '{variant.VariantId}' внутри товара '{product.name}'.");
+                    else if (state.SeenVariantOwner.TryGetValue(variant.VariantId, out var owner) && owner != product)
+                        state.Problems.Add(
+                            $"{context}: дубликат VariantId '{variant.VariantId}' в кампании (уже используется в '{owner.name}').");
+                    else
+                        state.SeenVariantOwner[variant.VariantId] = product;
+
+                    state.IdCheck?.Check(IdFieldKind.ProductVariant, variant.VariantId, $"{context}._variantId");
+                    state.VariantIds.Add(variant.VariantId);
+                }
+
+                if (variant.RecipeMode == ProductVariantRecipeMode.UseBase
+                    && variant.RecipeIngredients != null
+                    && variant.RecipeIngredients.Count > 0)
+                {
+                    state.Problems.Add(
+                        $"{context} ('{variant.VariantId}'): при режиме UseBase список RecipeIngredients должен быть пуст.");
+                }
+
+                var variantAmounts = ValidateRecipeList(
+                    variant.RecipeIngredients,
+                    $"{context} ('{variant.VariantId}').RecipeIngredients",
+                    state);
+
+                if (variant.RecipeMode == ProductVariantRecipeMode.AddToBase)
+                {
+                    foreach (var pair in variantAmounts)
+                    {
+                        if (baseAmounts.TryGetValue(pair.Key, out var baseAmount)
+                            && (long)baseAmount + pair.Value > int.MaxValue)
+                        {
+                            state.Problems.Add(
+                                $"{context} ('{variant.VariantId}'): суммарное количество ингредиента '{pair.Key}' в режиме AddToBase переполняет int.MaxValue.");
+                        }
+                    }
+                }
+            }
         }
 
         /// <summary>
@@ -777,12 +817,11 @@ namespace Game.Shop
             OrderAsset order,
             GuestAsset guest,
             CampaignConfig campaignConfig,
-            HashSet<string> validatedPairs,
-            List<string> problems)
+            ValidationState state)
         {
             var pairKey = order.GetInstanceID() + ":" + guest.GetInstanceID();
 
-            if (!validatedPairs.Add(pairKey))
+            if (!state.ValidatedLeavePairs.Add(pairKey))
                 return;
 
             if (HasAnyNonEmpty(order.LeaveScenes)
@@ -792,7 +831,7 @@ namespace Game.Shop
                 || HasAnyNonEmpty(campaignConfig.FallbackLeaveTextKeys))
                 return;
 
-            problems.Add(
+            state.Problems.Add(
                 $"OrderAsset '{order.name}' / GuestAsset '{guest.name}': не задан ни один источник сцены или реплики ухода.");
         }
 
@@ -809,6 +848,106 @@ namespace Game.Shop
                     return true;
 
             return false;
+        }
+
+        /// <summary>
+        /// Накопитель промежуточных множеств и списка проблем одного прохода валидации кампании.
+        /// </summary>
+        private sealed class ValidationState
+        {
+            /// <summary>
+            /// Найденные ошибки настройки контента.
+            /// </summary>
+            public readonly List<string> Problems = new List<string>();
+
+            /// <summary>
+            /// Задействованные идентификаторы биомов.
+            /// </summary>
+            public readonly HashSet<string> BiomeIds = new HashSet<string>(StringComparer.Ordinal);
+
+            /// <summary>
+            /// Задействованные типы гостей и их ключи скинов.
+            /// </summary>
+            public readonly Dictionary<string, HashSet<string>> GuestSkins =
+                new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+
+            /// <summary>
+            /// Задействованные идентификаторы базовых товаров.
+            /// </summary>
+            public readonly HashSet<string> ProductIds = new HashSet<string>(StringComparer.Ordinal);
+
+            /// <summary>
+            /// Задействованные идентификаторы визуальных вариантов товаров.
+            /// </summary>
+            public readonly HashSet<string> VariantIds = new HashSet<string>(StringComparer.Ordinal);
+
+            /// <summary>
+            /// Задействованные в рецептах идентификаторы ингредиентов.
+            /// </summary>
+            public readonly HashSet<string> IngredientIds = new HashSet<string>(StringComparer.Ordinal);
+
+            /// <summary>
+            /// Проверенные ключи биомов для контроля дубликатов.
+            /// </summary>
+            public readonly HashSet<string> SeenBiomeIds = new HashSet<string>(StringComparer.Ordinal);
+
+            /// <summary>
+            /// Проверенные ключи дней для контроля дубликатов.
+            /// </summary>
+            public readonly HashSet<string> SeenDayIds = new HashSet<string>(StringComparer.Ordinal);
+
+            /// <summary>
+            /// Проверенные ключи заскриптованных визитов для контроля дубликатов.
+            /// </summary>
+            public readonly HashSet<string> SeenScriptedIds = new HashSet<string>(StringComparer.Ordinal);
+
+            /// <summary>
+            /// Заказы по идентификатору для контроля глобальной уникальности.
+            /// </summary>
+            public readonly Dictionary<string, OrderAsset> SeenOrderById =
+                new Dictionary<string, OrderAsset>(StringComparer.Ordinal);
+
+            /// <summary>
+            /// Товары по идентификатору для контроля глобальной уникальности.
+            /// </summary>
+            public readonly Dictionary<string, ProductAsset> SeenProductById =
+                new Dictionary<string, ProductAsset>(StringComparer.Ordinal);
+
+            /// <summary>
+            /// Владельцы вариантов товаров по идентификатору для контроля глобальной уникальности вариантов.
+            /// </summary>
+            public readonly Dictionary<string, ProductAsset> SeenVariantOwner =
+                new Dictionary<string, ProductAsset>(StringComparer.Ordinal);
+
+            /// <summary>
+            /// Товары, для которых уже зарегистрирован конфликт дубликата ID.
+            /// </summary>
+            public readonly HashSet<ProductAsset> ReportedDuplicateProducts = new HashSet<ProductAsset>();
+
+            /// <summary>
+            /// Проверенные ассеты гостей.
+            /// </summary>
+            public readonly HashSet<GuestAsset> ValidatedGuests = new HashSet<GuestAsset>();
+
+            /// <summary>
+            /// Проверенные ассеты заказов.
+            /// </summary>
+            public readonly HashSet<OrderAsset> ValidatedOrders = new HashSet<OrderAsset>();
+
+            /// <summary>
+            /// Проверенные ассеты товаров.
+            /// </summary>
+            public readonly HashSet<ProductAsset> ValidatedProducts = new HashSet<ProductAsset>();
+
+            /// <summary>
+            /// Проверенные пары (заказ, гость) на наличие источника ухода.
+            /// </summary>
+            public readonly HashSet<string> ValidatedLeavePairs = new HashSet<string>(StringComparer.Ordinal);
+
+            /// <summary>
+            /// Проверка ключей по справочнику идентификаторов (может быть пустой, если каталог не задан).
+            /// </summary>
+            public IdCheck IdCheck;
         }
     }
 }

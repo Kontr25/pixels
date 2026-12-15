@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ec927551c3860c34e9c604f3e7688095, type: 3}
+  m_Name: LabProduct_Pleasurer
+  m_EditorClassIdentifier: Game.Shop::Game.Shop.ProductAsset
+  _id: lab_pleasurer
+  _baseRecipe:
+  - _ingredientId: lab_ing_plastic
+    _amount: 2
+  _variants:
+  - _variantId: lab_pleasurer_classic
+    _recipeMode: 0
+    _recipeIngredients: []
+  - _variantId: lab_pleasurer_spiked
+    _recipeMode: 1
+    _recipeIngredients:
+    - _ingredientId: lab_ing_spikes
+      _amount: 1
+    - _ingredientId: lab_ing_lust_core
+      _amount: 1

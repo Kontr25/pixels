@@ -10,12 +10,12 @@ namespace Game.Novel
 {
     /// <summary>
     /// Проигрыватель сцен на Naninovel: эта сборка — единственное место в игре, где видны его типы.
-    /// Сцена кончилась, только если через кадр после остановки движок всё ещё не играет и выбор не показан.
+    /// Сцена кончилась, только если через кадр после остановки главного трека движок всё ещё не играет и выбор не показан.
     /// Движок слушает игрока только во время непридержанной сцены, а клавиши его собственных окон (пауза, журнал,
     /// скрытие интерфейса, консоль) заглушены всегда. Откат работает только внутри идущей сцены. После сцены пропуск
-    /// выключается, а скорость времени игры возвращается к прежней.
+    /// и автопоказ выключаются, а скорость времени игры возвращается к прежней.
     /// </summary>
-    public sealed class NovelScenePlayer : IScenePlayer
+    public sealed class NovelScenePlayer : IScenePlayer, IDisposable
     {
         /// <summary>
         /// Клавиши движка, которые слышны во время сцены: «дальше», выбор, пропуск, автопоказ и откат.
@@ -62,6 +62,11 @@ namespace Game.Novel
         private AwaitableCompletionSource<bool> _scene;
 
         /// <summary>
+        /// Ожидание снятия паузы во время плавного завершения сцены.
+        /// </summary>
+        private AwaitableCompletionSource _unheld;
+
+        /// <summary>
         /// Скорость времени игры перед началом сцены.
         /// </summary>
         private float _timeScaleBeforeScene = 1f;
@@ -75,6 +80,16 @@ namespace Game.Novel
         /// Шёл ли автопоказ, когда сцену придержали.
         /// </summary>
         private bool _autoPlayBeforeHold;
+
+        /// <summary>
+        /// Началось ли необратимое завершение и скрытие актёров текущей сцены.
+        /// </summary>
+        private bool _ending;
+
+        /// <summary>
+        /// Освобождён ли проигрыватель сцен.
+        /// </summary>
+        private bool _disposed;
 
         /// <summary>
         /// Берёт службы поднятого движка и выключает всё, чем он слушает игрока.
@@ -102,6 +117,19 @@ namespace Game.Novel
         }
 
         /// <summary>
+        /// Обрывает активную сцену и снимает заглушку ввода с движка новеллы.
+        /// </summary>
+        public void Dispose()
+        {
+            if (_disposed)
+                return;
+
+            _disposed = true;
+            Stop();
+            _input.RemoveMuter(this);
+        }
+
+        /// <summary>
         /// Играет сцену и ждёт её конца. Сцену оборвали, пока она грузилась, — загрузившаяся сразу останавливается.
         /// </summary>
         public async Awaitable<bool> Play(string scene)
@@ -111,6 +139,7 @@ namespace Game.Novel
 
             var ending = new AwaitableCompletionSource<bool>();
             _scene = ending;
+            _ending = false;
             _timeScaleBeforeScene = Time.timeScale;
             _state.PurgeRollbackData();
             _player.OnStop += OnStop;
@@ -128,7 +157,7 @@ namespace Game.Novel
                 throw;
             }
 
-            if (_scene == null)
+            if (_scene != ending)
                 _player.MainTrack.Stop();
 
             return await ending.Awaitable;
@@ -148,7 +177,7 @@ namespace Game.Novel
 
         /// <summary>
         /// Придерживает сцены: выключает ввод движка, пропуск и автопоказ. Отпускает: возвращает идущей сцене ввод
-        /// и автопоказ, если он шёл.
+        /// и автопоказ, если он шёл, либо разрешает завершение сцены, если она уже прячет актёров.
         /// </summary>
         public void Hold(bool hold)
         {
@@ -163,8 +192,12 @@ namespace Game.Novel
                 _player.SetAutoPlay(false);
                 _player.SetSkip(false);
             }
+            else
+            {
+                ReleaseUnholdWaiter();
+            }
 
-            if (_scene == null)
+            if (_scene == null || _ending)
                 return;
 
             SetListening(true);
@@ -223,27 +256,37 @@ namespace Game.Novel
         }
 
         /// <summary>
-        /// Движок остановился: конец сцены проверяется через кадр.
+        /// Главный трек движка остановился: конец сцены проверяется через кадр (вынужденно для переходов и выбора Naninovel).
         /// </summary>
         private void OnStop(IScriptTrack track)
         {
+            if (track != _player.MainTrack || _ending || _scene == null)
+                return;
+
             ConfirmEnd(_scene).Forget();
         }
 
         /// <summary>
-        /// Через кадр завершает сцену, если она та же, движок не играет и выбор не показан: прячет актёров и ждёт,
-        /// пока они исчезнут. Сбой сокрытия сцену не подвешивает: она завершается, ошибка уходит в лог.
+        /// Через кадр фиксирует конец сцены, сразу закрывает ввод и откат, прячет актёров и при паузе ждёт её снятия.
+        /// Сбой сокрытия сцену не подвешивает: она завершается, ошибка уходит в лог.
         /// </summary>
         private async Awaitable ConfirmEnd(AwaitableCompletionSource<bool> scene)
         {
             await Awaitable.NextFrameAsync();
 
-            if (scene == null || scene != _scene || _player.Playing || _stage.IsChoiceShown())
+            if (scene == null || scene != _scene || _ending || _player.Playing || _stage.IsChoiceShown())
                 return;
+
+            _ending = true;
+            SetListening(false);
+            _state.PurgeRollbackData();
 
             try
             {
                 await _stage.HideAllActors();
+
+                while (_held && scene == _scene)
+                    await WaitUnhold();
             }
             finally
             {
@@ -259,12 +302,38 @@ namespace Game.Novel
         {
             var scene = _scene;
             _scene = null;
+            _ending = false;
+            _autoPlayBeforeHold = false;
+            ReleaseUnholdWaiter();
             _player.OnStop -= OnStop;
             _player.SetSkip(false);
+            _player.SetAutoPlay(false);
             _state.PurgeRollbackData();
             SetListening(false);
             Time.timeScale = _timeScaleBeforeScene;
             scene.SetResult(completed);
+        }
+
+        /// <summary>
+        /// Ожидает снятия паузы или прерывания сцены.
+        /// </summary>
+        private Awaitable WaitUnhold()
+        {
+            _unheld ??= new AwaitableCompletionSource();
+            return _unheld.Awaitable;
+        }
+
+        /// <summary>
+        /// Завершает активное ожидание снятия паузы, если оно есть.
+        /// </summary>
+        private void ReleaseUnholdWaiter()
+        {
+            if (_unheld == null)
+                return;
+
+            var waiter = _unheld;
+            _unheld = null;
+            waiter.TrySetResult();
         }
 
         /// <summary>

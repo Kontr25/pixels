@@ -76,7 +76,7 @@ namespace Game.Ids
             {
                 var id = _ids[index];
 
-                if (string.IsNullOrEmpty(id) || ids.Contains(id))
+                if (string.IsNullOrWhiteSpace(id) || ids.Contains(id))
                     continue;
 
                 ids.Add(id);

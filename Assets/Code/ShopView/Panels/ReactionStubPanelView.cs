@@ -96,7 +96,7 @@ namespace Game.ShopView
         private void RefreshText()
         {
             if (_messageText != null)
-                _messageText.text = ShopLocalization.Resolve(_messageKey);
+                _messageText.text = TextDictionary.TranslateOrKey(_messageKey);
         }
 
         /// <summary>

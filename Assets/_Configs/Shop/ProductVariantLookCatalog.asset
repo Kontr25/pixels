@@ -1,0 +1,16 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0bec2c84588b5f946b8288a9f12f5217, type: 3}
+  m_Name: ProductVariantLookCatalog
+  m_EditorClassIdentifier: Game.ShopView::Game.ShopView.ProductVariantLookCatalog
+  _windowPrefab: {fileID: 2085780680202978415, guid: 5866955164b1dd94bbc8c13714ea2a7a, type: 3}
+  _entries: []

@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d232b6a99e0e8db4caebb409f5adec82, type: 3}
+  m_Name: LabOrder
+  m_EditorClassIdentifier: Game.Shop::Game.Shop.OrderAsset
+  _id: lab_order
+  _dialogScene: 
+  _canRefuse: 1
+  _refuseCoinsPenalty: 0
+  _refuseLustPenalty: 0
+  _failCoinsPenalty: 5
+  _failLustPenalty: 0
+  _leaveScenes: []
+  _hypotheses:
+  - _textKey: lab.hyp.pleasurer
+    _role: 2
+    _products: []
+  - _textKey: lab.hyp.wrong
+    _role: 0
+    _products: []
+  _defaultProducts:
+  - _product: {fileID: 11400000, guid: 092eca549275b654cab30115b6d6aaf4, type: 2}
+    _variantId: lab_pleasurer_classic
+    _role: 1
+    _coinsReward: 25
+    _lustReward: 0
+    _reactionScene: 
+    _extraDialogScene: 
+  - _product: {fileID: 11400000, guid: 092eca549275b654cab30115b6d6aaf4, type: 2}
+    _variantId: lab_pleasurer_spiked
+    _role: 2
+    _coinsReward: 40
+    _lustReward: 2
+    _reactionScene: 
+    _extraDialogScene: 
+  - _product: {fileID: 11400000, guid: 8fa7b8dc3a66751439ad2fe4ee59ed7e, type: 2}
+    _variantId: 
+    _role: 0
+    _coinsReward: 0
+    _lustReward: 0
+    _reactionScene: 
+    _extraDialogScene: 

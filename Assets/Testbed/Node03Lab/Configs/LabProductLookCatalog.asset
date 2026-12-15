@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 33107947e5c583a40be623d50fe64149, type: 3}
+  m_Name: LabProductLookCatalog
+  m_EditorClassIdentifier: Game.ShopView::Game.ShopView.ProductLookCatalog
+  _windowPrefab: {fileID: 2085780680202978415, guid: 5866955164b1dd94bbc8c13714ea2a7a, type: 3}
+  _entries:
+  - _id: lab_pleasurer
+    _icon: {fileID: 21300000, guid: e377a96f053fd3949af15b63d2049826, type: 3}
+    _nameKey: lab_pleasurer.name
+    _descriptionKey: lab_pleasurer.desc
+  - _id: lab_oil
+    _icon: {fileID: 21300000, guid: c8d2cbc497466ed4f8ed216116bd75fe, type: 3}
+    _nameKey: lab_oil.name
+    _descriptionKey: lab_oil.desc

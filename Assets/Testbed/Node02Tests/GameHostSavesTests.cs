@@ -85,8 +85,9 @@ namespace Game.Node02.Tests
             while (!idle2.IsCompleted) yield return null;
             Assert.AreEqual(1, storage.AutosaveWriteCount);
 
-            var prep = WaitVoid(host.PrepareNewGameAsync());
+            var prep = Wait(host.PrepareNewGameAsync());
             while (!prep.IsCompleted) yield return null;
+            Assert.IsTrue(prep.Result);
             Assert.IsFalse(host.SavesBlocked);
         }
 

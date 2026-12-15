@@ -7,8 +7,10 @@
         "Game.Host",
         "Game.Novel",
         "Game.MainMenu",
+        "Game.Economy",
         "Game.Shop",
         "Game.ShopView",
+        "StarterKit.Localization",
         "StarterKit.UI",
         "StarterKit.Tooltips"
     ],

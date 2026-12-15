@@ -110,7 +110,7 @@ namespace Game.ShopView
         private void RefreshText()
         {
             if (_guestNameText != null)
-                _guestNameText.text = ShopLocalization.Resolve(_guestNameKey);
+                _guestNameText.text = TextDictionary.TranslateOrKey(_guestNameKey);
         }
 
         /// <summary>

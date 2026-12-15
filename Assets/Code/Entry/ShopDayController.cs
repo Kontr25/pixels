@@ -1,10 +1,12 @@
 using System;
 using System.Threading;
+using Game.Economy;
 using Game.Host;
 using Game.Ids;
 using Game.Player;
 using Game.Shop;
 using Game.ShopView;
+using StarterKit.Localization;
 using StarterKit.Tooltips;
 using StarterKit.UI;
 using UnityEngine;
@@ -39,6 +41,16 @@ namespace Game.Entry
         private readonly CampaignConfig _campaignConfig;
 
         /// <summary>
+        /// Каталог ингредиентов экономики.
+        /// </summary>
+        private readonly IngredientCatalog _ingredientCatalog;
+
+        /// <summary>
+        /// Конфиг экономики (стартовый склад, курсы обмена, правило расхода при провале крафта).
+        /// </summary>
+        private readonly EconomyConfig _economyConfig;
+
+        /// <summary>
         /// Каталог внешнего вида биомов.
         /// </summary>
         private readonly BiomeLookCatalog _biomeLooks;
@@ -52,6 +64,16 @@ namespace Game.Entry
         /// Каталог внешности и подсказок товаров.
         /// </summary>
         private readonly ProductLookCatalog _productLooks;
+
+        /// <summary>
+        /// Каталог внешности и подсказок визуальных вариантов товаров.
+        /// </summary>
+        private readonly ProductVariantLookCatalog _variantLooks;
+
+        /// <summary>
+        /// Каталог внешности и подсказок ингредиентов.
+        /// </summary>
+        private readonly IngredientLookCatalog _ingredientLooks;
 
         /// <summary>
         /// Опциональное окно сообщения об ошибке.
@@ -69,6 +91,11 @@ namespace Game.Entry
         private readonly string _errorContentInvalidKey;
 
         /// <summary>
+        /// Ключ локализации ошибки очистки старых файлов сохранений при начале новой игры.
+        /// </summary>
+        private readonly string _errorSaveClearFailedKey;
+
+        /// <summary>
         /// Асинхронная загрузка экрана рабочего дня.
         /// </summary>
         private readonly Func<CancellationToken, Awaitable<ShopDayView>> _loadView;
@@ -82,6 +109,11 @@ namespace Game.Entry
         /// Фабрика режима крафта для открытого экрана дня.
         /// </summary>
         private readonly Func<ShopDayView, ICraftMode> _craftModeFactory;
+
+        /// <summary>
+        /// Контроллер магазина ресурсов, корзины и обмена валют.
+        /// </summary>
+        private readonly ResourceShopController _resourceShopController;
 
         /// <summary>
         /// Контроллер обслуживания одного гостя.
@@ -104,6 +136,11 @@ namespace Game.Entry
         private CancellationTokenSource _dayCancellation;
 
         /// <summary>
+        /// Освобождён ли контроллер.
+        /// </summary>
+        private bool _disposed;
+
+        /// <summary>
         /// Создаёт контроллер кампании со стандартным аддитивным загрузчиком сцены и заглушкой крафта.
         /// </summary>
         public ShopDayController(
@@ -111,27 +148,37 @@ namespace Game.Entry
             IdCatalog idCatalog,
             GuestCatalog guestCatalog,
             CampaignConfig campaignConfig,
+            IngredientCatalog ingredientCatalog,
+            EconomyConfig economyConfig,
             BiomeLookCatalog biomeLooks,
             GuestLookCatalog guestLooks,
             ProductLookCatalog productLooks,
+            ProductVariantLookCatalog variantLooks,
+            IngredientLookCatalog ingredientLooks,
             string shopDaySceneName,
             ErrorDialog errorDialog = null,
             string errorSaveUnreadableKey = null,
-            string errorContentInvalidKey = null)
+            string errorContentInvalidKey = null,
+            string errorSaveClearFailedKey = null)
             : this(
                 host,
                 idCatalog,
                 guestCatalog,
                 campaignConfig,
+                ingredientCatalog,
+                economyConfig,
                 biomeLooks,
                 guestLooks,
                 productLooks,
+                variantLooks,
+                ingredientLooks,
                 new ShopSceneLoader(shopDaySceneName),
                 null,
                 null,
                 errorDialog,
                 errorSaveUnreadableKey,
-                errorContentInvalidKey)
+                errorContentInvalidKey,
+                errorSaveClearFailedKey)
         {
         }
 
@@ -143,33 +190,50 @@ namespace Game.Entry
             IdCatalog idCatalog,
             GuestCatalog guestCatalog,
             CampaignConfig campaignConfig,
+            IngredientCatalog ingredientCatalog,
+            EconomyConfig economyConfig,
             BiomeLookCatalog biomeLooks,
             GuestLookCatalog guestLooks,
             ProductLookCatalog productLooks,
+            ProductVariantLookCatalog variantLooks,
+            IngredientLookCatalog ingredientLooks,
             Func<CancellationToken, Awaitable<ShopDayView>> loadView,
             Func<Awaitable> unloadView,
             Func<ShopDayView, ICraftMode> craftModeFactory,
             System.Random random = null,
             ErrorDialog errorDialog = null,
             string errorSaveUnreadableKey = null,
-            string errorContentInvalidKey = null)
+            string errorContentInvalidKey = null,
+            string errorSaveClearFailedKey = null)
         {
             _host = host != null ? host : throw new ArgumentNullException(nameof(host));
             _idCatalog = idCatalog;
             _guestCatalog = guestCatalog;
             _campaignConfig = campaignConfig;
+            _ingredientCatalog = ingredientCatalog;
+            _economyConfig = economyConfig;
             _biomeLooks = biomeLooks;
             _guestLooks = guestLooks;
             _productLooks = productLooks;
+            _variantLooks = variantLooks;
+            _ingredientLooks = ingredientLooks;
             _errorDialog = errorDialog;
             _errorSaveUnreadableKey = errorSaveUnreadableKey ?? string.Empty;
             _errorContentInvalidKey = errorContentInvalidKey ?? string.Empty;
+            _errorSaveClearFailedKey = errorSaveClearFailedKey ?? string.Empty;
             _loadView = loadView != null ? loadView : throw new ArgumentNullException(nameof(loadView));
             _unloadView = unloadView != null ? unloadView : throw new ArgumentNullException(nameof(unloadView));
-            _craftModeFactory = craftModeFactory ?? (view => new StubCraftMode(view));
+            _craftModeFactory = craftModeFactory ?? (view => new StubCraftMode(view, _economyConfig));
 
             var rng = random ?? new System.Random();
-            _serviceController = new ServiceController(_host, rng);
+            _resourceShopController = new ResourceShopController(_host, _ingredientCatalog, _economyConfig);
+            _serviceController = new ServiceController(
+                _host,
+                _ingredientCatalog,
+                _economyConfig,
+                _ingredientLooks,
+                _resourceShopController,
+                rng);
             _dayPreparer = new ShopCampaignDayPreparer(_host, _campaignConfig, _guestCatalog, rng);
 
             _host.NewGameRequested += OnNewGameRequested;
@@ -188,38 +252,57 @@ namespace Game.Entry
             IdCatalog idCatalog,
             GuestCatalog guestCatalog,
             CampaignConfig campaignConfig,
+            IngredientCatalog ingredientCatalog,
+            EconomyConfig economyConfig,
             BiomeLookCatalog biomeLooks,
             GuestLookCatalog guestLooks,
             ProductLookCatalog productLooks,
+            ProductVariantLookCatalog variantLooks,
+            IngredientLookCatalog ingredientLooks,
             ShopSceneLoader sceneLoader,
             Func<ShopDayView, ICraftMode> craftModeFactory,
             System.Random random,
             ErrorDialog errorDialog,
             string errorSaveUnreadableKey,
-            string errorContentInvalidKey)
+            string errorContentInvalidKey,
+            string errorSaveClearFailedKey)
             : this(
                 host,
                 idCatalog,
                 guestCatalog,
                 campaignConfig,
+                ingredientCatalog,
+                economyConfig,
                 biomeLooks,
                 guestLooks,
                 productLooks,
+                variantLooks,
+                ingredientLooks,
                 sceneLoader.LoadAsync,
                 sceneLoader.UnloadAsync,
                 craftModeFactory,
                 random,
                 errorDialog,
                 errorSaveUnreadableKey,
-                errorContentInvalidKey)
+                errorContentInvalidKey,
+                errorSaveClearFailedKey)
         {
         }
+
+        /// <summary>
+        /// Контроллер магазина ресурсов, обмена валют и программного API экономики.
+        /// </summary>
+        public ResourceShopController ResourceShop => _resourceShopController;
 
         /// <summary>
         /// Отменяет активный день и снимает все подписки с хозяина и экрана.
         /// </summary>
         public void Dispose()
         {
+            if (_disposed)
+                return;
+
+            _disposed = true;
             CancelDay();
             _host.NewGameRequested -= OnNewGameRequested;
             _host.ContinueRequested -= OnContinueRequested;
@@ -228,6 +311,7 @@ namespace Game.Entry
             _host.PauseChanged -= OnPauseChanged;
             _host.CurrenciesChanged -= OnCurrenciesChanged;
             ReleaseView();
+            _resourceShopController.Dispose();
         }
 
         /// <summary>
@@ -289,26 +373,45 @@ namespace Game.Entry
             {
                 await _host.WaitSaveIdleAsync();
 
+                if (_disposed || cancellationToken.IsCancellationRequested)
+                    return;
+
                 if (!ValidateCampaignOrShowError())
                 {
-                    _host.AbortToMenu();
+                    await AbortTransitionToMenuAsync();
                     return;
                 }
 
-                await _host.PrepareNewGameAsync();
+                var prepared = await _host.PrepareNewGameAsync();
+
+                if (_disposed || cancellationToken.IsCancellationRequested)
+                    return;
+
+                if (!prepared)
+                {
+                    Debug.LogError("Старт новой игры отменён: не удалось очистить старые файлы сохранений.");
+                    ShowError(_errorSaveClearFailedKey);
+                    await AbortTransitionToMenuAsync();
+                    return;
+                }
 
                 if (!await EnsureViewLoadedAsync(cancellationToken))
                 {
-                    _host.AbortToMenu();
+                    if (!_disposed)
+                        await AbortTransitionToMenuAsync();
+
                     return;
                 }
+
+                if (_disposed || cancellationToken.IsCancellationRequested)
+                    return;
 
                 _host.EnterShopDay();
                 await RunCampaignLoopAsync(startFromRestored: false, cancellationToken);
             }
             catch (Exception exception)
             {
-                HandleFlowException(exception);
+                await HandleFlowExceptionAsync(exception);
             }
         }
 
@@ -322,7 +425,14 @@ namespace Game.Entry
             try
             {
                 await _host.WaitSaveIdleAsync();
+
+                if (_disposed || cancellationToken.IsCancellationRequested)
+                    return;
+
                 var read = await _host.TryLoadAutosaveAsync();
+
+                if (_disposed || cancellationToken.IsCancellationRequested)
+                    return;
 
                 if (read.Result != PlayerStateReadResult.Ok)
                 {
@@ -331,30 +441,38 @@ namespace Game.Entry
                     if (read.Result == PlayerStateReadResult.Unreadable)
                         ShowError(_errorSaveUnreadableKey);
 
-                    _host.AbortToMenu();
+                    await AbortTransitionToMenuAsync();
                     return;
                 }
 
                 if (!ValidateCampaignOrShowError())
                 {
-                    _host.AbortToMenu();
+                    await AbortTransitionToMenuAsync();
                     return;
                 }
 
                 await _host.ApplyLoadedSnapshotAsync(read.Snapshot);
 
+                if (_disposed || cancellationToken.IsCancellationRequested)
+                    return;
+
                 if (!await EnsureViewLoadedAsync(cancellationToken))
                 {
-                    _host.AbortToMenu();
+                    if (!_disposed)
+                        await AbortTransitionToMenuAsync();
+
                     return;
                 }
+
+                if (_disposed || cancellationToken.IsCancellationRequested)
+                    return;
 
                 _host.EnterShopDay();
                 await RunCampaignLoopAsync(startFromRestored: true, cancellationToken);
             }
             catch (Exception exception)
             {
-                HandleFlowException(exception);
+                await HandleFlowExceptionAsync(exception);
             }
         }
 
@@ -368,26 +486,32 @@ namespace Game.Entry
 
             try
             {
+                if (_disposed || cancellationToken.IsCancellationRequested)
+                    return;
+
                 if (!ValidateCampaignOrShowError())
                 {
-                    ReleaseView();
-                    await _unloadView();
-                    _host.AbortToMenu();
+                    await AbortTransitionToMenuAsync();
                     return;
                 }
 
                 if (!await EnsureViewLoadedAsync(cancellationToken))
                 {
-                    _host.AbortToMenu();
+                    if (!_disposed)
+                        await AbortTransitionToMenuAsync();
+
                     return;
                 }
+
+                if (_disposed || cancellationToken.IsCancellationRequested)
+                    return;
 
                 _host.EnterShopDay();
                 await RunCampaignLoopAsync(startFromRestored: true, cancellationToken);
             }
             catch (Exception exception)
             {
-                HandleFlowException(exception);
+                await HandleFlowExceptionAsync(exception);
             }
         }
 
@@ -437,7 +561,7 @@ namespace Game.Entry
                 _view.HideMood();
 
                 var mode = ResolveDayEndMode(biomeIndex, dayIndex);
-                var advanceRequested = await WaitDayEndChoiceAsync(daySession, mode, cancellationToken);
+                var advanceRequested = await WaitDayEndChoiceAsync(mode, cancellationToken);
 
                 if (cancellationToken.IsCancellationRequested)
                     return;
@@ -476,7 +600,7 @@ namespace Game.Entry
                 _view.ClearGuest();
                 _view.HideMood();
 
-                if (!await WaitNextGuestAsync(cancellationToken))
+                if (!await WaitNextGuestAsync(context.BiomeIndex, context.DayIndex, cancellationToken))
                     return false;
 
                 if (!daySession.TryStartNextVisit(out var visit))
@@ -486,6 +610,8 @@ namespace Game.Entry
                 var outcome = await _serviceController.RunVisitAsync(
                     visit,
                     _campaignConfig,
+                    context.BiomeIndex,
+                    context.DayIndex,
                     _view,
                     craftMode,
                     cancellationToken);
@@ -495,17 +621,23 @@ namespace Game.Entry
 
                 var isFinalCampaignComplete = context.IsFinalCampaignDay && !daySession.HasNextVisit;
                 CommitVisitOutcome(context, visit, outcome, writeAutosave: !isFinalCampaignComplete);
-                daySession.CompleteVisit(outcome);
+                daySession.CompleteVisit();
 
                 if (isFinalCampaignComplete)
-                    await _host.RestoreFinalDayStartToAutosaveAsync();
+                {
+                    var restored = await _host.RestoreFinalDayStartToAutosaveAsync();
+
+                    if (!restored && !cancellationToken.IsCancellationRequested)
+                        _host.WriteCalmPoint();
+                }
             }
 
             return true;
         }
 
         /// <summary>
-        /// Атомарно применяет валюты, статистику дня, сдвиг очереди и возможный перенос заскриптованного визита.
+        /// Атомарно применяет валюты, безопасное списание потраченных ингредиентов (Inv-5),
+        /// статистику дня, сдвиг очереди и возможный перенос заскриптованного визита.
         /// </summary>
         private void CommitVisitOutcome(
             ShopCampaignDayPreparer.PreparedDayContext context,
@@ -517,6 +649,21 @@ namespace Game.Entry
                 () =>
                 {
                     _host.ApplyCurrenciesDelta(outcome.CoinsDelta, outcome.LustDelta);
+
+                    if (outcome.ConsumedIngredients != null && outcome.ConsumedIngredients.Count > 0)
+                    {
+                        _host.ChangeSection<InventorySection>(inventory =>
+                        {
+                            for (var index = 0; index < outcome.ConsumedIngredients.Count; index++)
+                            {
+                                var consumed = outcome.ConsumedIngredients[index];
+
+                                if (consumed != null && consumed.Amount > 0)
+                                    inventory.TakeUpTo(consumed.IngredientId, consumed.Amount);
+                            }
+                        });
+                    }
+
                     _host.ChangeSection<ProgressionSection>(section => section.RecordVisitCompleted(
                         outcome,
                         visit,
@@ -573,12 +720,13 @@ namespace Game.Entry
                 return true;
             }
 
+            var view = _view;
             var completion = new AwaitableCompletionSource<bool>();
 
             void OnContinue() => completion.TrySetResult(true);
 
-            _view.MorningContinueClicked += OnContinue;
-            _view.ShowMorningStub();
+            view.MorningContinueClicked += OnContinue;
+            view.ShowMorningStub();
 
             try
             {
@@ -595,21 +743,33 @@ namespace Game.Entry
             }
             finally
             {
-                _view.MorningContinueClicked -= OnContinue;
+                view.MorningContinueClicked -= OnContinue;
             }
         }
 
         /// <summary>
-        /// Показывает панель свободного времени и ждёт нажатия «Следующий» или отмены дня.
+        /// Показывает панель свободного времени (пустой магазин с доступом к магазину ресурсов)
+        /// и ждёт нажатия «Следующий» или отмены дня.
         /// </summary>
-        private async Awaitable<bool> WaitNextGuestAsync(CancellationToken cancellationToken)
+        private async Awaitable<bool> WaitNextGuestAsync(
+            int biomeIndex,
+            int dayIndex,
+            CancellationToken cancellationToken)
         {
+            var view = _view;
             var completion = new AwaitableCompletionSource<bool>();
 
-            void OnNext() => completion.TrySetResult(true);
+            void OnNext()
+            {
+                _resourceShopController.Close();
+                completion.TrySetResult(true);
+            }
 
-            _view.NextGuestClicked += OnNext;
-            _view.ShowFreeTime();
+            void OnResourceShop() => _resourceShopController.Open(biomeIndex, dayIndex);
+
+            view.NextGuestClicked += OnNext;
+            view.FreeTimeResourceShopClicked += OnResourceShop;
+            view.ShowFreeTime();
 
             try
             {
@@ -621,34 +781,37 @@ namespace Game.Entry
             }
             finally
             {
-                _view.NextGuestClicked -= OnNext;
+                _resourceShopController.Close();
+                view.NextGuestClicked -= OnNext;
+                view.FreeTimeResourceShopClicked -= OnResourceShop;
             }
         }
 
         /// <summary>
-        /// Показывает экран итогов дня и возвращает истину при переходе вперёд или ложь при выходе в меню.
+        /// Показывает экран итогов дня по статистике из <see cref="ProgressionSection"/>
+        /// и возвращает истину при переходе вперёд или ложь при выходе в меню.
         /// </summary>
         private async Awaitable<bool> WaitDayEndChoiceAsync(
-            ShopDaySession daySession,
             DayEndMode mode,
             CancellationToken cancellationToken)
         {
+            var view = _view;
             var completion = new AwaitableCompletionSource<bool>();
 
             void OnContinueNext() => completion.TrySetResult(true);
             void OnExit() => completion.TrySetResult(false);
 
-            var summary = new DaySummaryViewData(
-                daySession.ServedCount,
-                daySession.RefusedCount,
-                daySession.FailedCount,
-                daySession.TotalCoinsDelta,
-                daySession.TotalLustDelta,
-                mode);
+            var summary = _host.ReadSection<ProgressionSection, DaySummaryViewData>(section => new DaySummaryViewData(
+                section.ServedCount,
+                section.RefusedCount,
+                section.FailedCount,
+                section.TotalCoinsDelta,
+                section.TotalLustDelta,
+                mode));
 
-            _view.ContinueNextDayClicked += OnContinueNext;
-            _view.ExitToMenuClicked += OnExit;
-            _view.ShowDayEnd(summary);
+            view.ContinueNextDayClicked += OnContinueNext;
+            view.ExitToMenuClicked += OnExit;
+            view.ShowDayEnd(summary);
 
             try
             {
@@ -659,8 +822,8 @@ namespace Game.Entry
             }
             finally
             {
-                _view.ContinueNextDayClicked -= OnContinueNext;
-                _view.ExitToMenuClicked -= OnExit;
+                view.ContinueNextDayClicked -= OnContinueNext;
+                view.ExitToMenuClicked -= OnExit;
             }
         }
 
@@ -693,7 +856,7 @@ namespace Game.Entry
         }
 
         /// <summary>
-        /// Проверяет контент кампании и каталоги вида; при ошибках выводит полный отчёт и показывает окно ошибки.
+        /// Проверяет контент кампании, экономики и каталоги вида; при ошибках выводит полный отчёт и показывает окно ошибки.
         /// </summary>
         private bool ValidateCampaignOrShowError()
         {
@@ -701,9 +864,13 @@ namespace Game.Entry
                 _idCatalog,
                 _guestCatalog,
                 _campaignConfig,
+                _ingredientCatalog,
+                _economyConfig,
                 _biomeLooks,
                 _guestLooks,
-                _productLooks);
+                _productLooks,
+                _variantLooks,
+                _ingredientLooks);
 
             if (problems.Count == 0)
                 return true;
@@ -720,7 +887,8 @@ namespace Game.Entry
         {
             if (_view != null)
             {
-                _view.Prepare(_biomeLooks, _guestLooks, _productLooks);
+                _view.Prepare(_biomeLooks, _guestLooks, _productLooks, _variantLooks, _ingredientLooks);
+                _resourceShopController.AttachView(_view.ResourceShopPanel);
                 _view.SetInputBlocked(false);
                 return !cancellationToken.IsCancellationRequested;
             }
@@ -731,7 +899,8 @@ namespace Game.Entry
                 return false;
 
             _view = view;
-            _view.Prepare(_biomeLooks, _guestLooks, _productLooks);
+            _view.Prepare(_biomeLooks, _guestLooks, _productLooks, _variantLooks, _ingredientLooks);
+            _resourceShopController.AttachView(_view.ResourceShopPanel);
             _view.SetInputBlocked(false);
             return true;
         }
@@ -741,21 +910,45 @@ namespace Game.Entry
         /// </summary>
         private void ShowError(string localizationKey)
         {
-            if (_errorDialog != null)
-                _errorDialog.Show(ShopLocalization.Resolve(localizationKey));
+            if (!_disposed && _errorDialog != null)
+                _errorDialog.Show(TextDictionary.TranslateOrKey(localizationKey));
         }
 
         /// <summary>
-        /// Логирует необработанное исключение потока дня и безопасно возвращает игру в меню.
+        /// Логирует необработанное исключение потока дня и безопасно возвращает игру в меню с выгрузкой сцены.
         /// </summary>
-        private void HandleFlowException(Exception exception)
+        private async Awaitable HandleFlowExceptionAsync(Exception exception)
         {
             Debug.LogException(exception);
 
+            if (_disposed)
+                return;
+
             if (_host.Stage == GameStage.Transition)
-                _host.AbortToMenu();
+                await AbortTransitionToMenuAsync();
             else if (_host.Stage == GameStage.ShopDay)
                 _host.ExitToMenu();
+        }
+
+        /// <summary>
+        /// Освобождает и выгружает экран дня (если успел загрузиться) и отменяет незавершённый переход в меню.
+        /// </summary>
+        private async Awaitable AbortTransitionToMenuAsync()
+        {
+            TooltipController.HideAll();
+            ReleaseView();
+
+            try
+            {
+                await _unloadView();
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+            }
+
+            if (!_disposed && _host.Stage == GameStage.Transition)
+                _host.AbortToMenu();
         }
 
         /// <summary>
@@ -787,6 +980,8 @@ namespace Game.Entry
         /// </summary>
         private void ReleaseView()
         {
+            _resourceShopController.DetachView();
+
             if (_view == null)
                 return;
 

@@ -74,7 +74,8 @@ namespace Game.Novel
 
                 using (manager.RentActors(out var actors))
                     foreach (var actor in actors)
-                        hidings.Add(actor.ChangeVisibility(false, tween));
+                        if (actor.Visible)
+                            hidings.Add(actor.ChangeVisibility(false, tween));
             }
 
             foreach (var hiding in hidings)

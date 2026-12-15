@@ -70,11 +70,19 @@ namespace Game.Host
         public bool SaveFailed { get; private set; }
 
         /// <summary>
-        /// Ожидает завершения всех поставленных в очередь фоновых записей.
+        /// Ожидает завершения всех поставленных в очередь фоновых записей и служебных операций.
         /// </summary>
         public Awaitable WhenIdle()
         {
             return _queue.WhenIdle();
+        }
+
+        /// <summary>
+        /// Ставит служебную дисковую операцию в общую защищённую очередь сохранений.
+        /// </summary>
+        public Awaitable<bool> EnqueueOperation(Func<Awaitable<bool>> operation)
+        {
+            return _queue.EnqueueOperation(operation);
         }
 
         /// <summary>

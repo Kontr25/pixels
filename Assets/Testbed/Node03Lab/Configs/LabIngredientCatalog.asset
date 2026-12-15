@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3486d1a4cb2a2114783fc4a64c6003bc, type: 3}
+  m_Name: LabIngredientCatalog
+  m_EditorClassIdentifier: Game.Economy::Game.Economy.IngredientCatalog
+  _ingredients:
+  - _id: lab_ing_plastic
+    _coinsCost: 10
+    _lustCost: 0
+    _availabilityMode: 0
+    _unlockBiomeNumber: 1
+    _unlockDayNumber: 1
+  - _id: lab_ing_spikes
+    _coinsCost: 15
+    _lustCost: 0
+    _availabilityMode: 0
+    _unlockBiomeNumber: 1
+    _unlockDayNumber: 1
+  - _id: lab_ing_lust_core
+    _coinsCost: 0
+    _lustCost: 2
+    _availabilityMode: 0
+    _unlockBiomeNumber: 1
+    _unlockDayNumber: 1
+  - _id: lab_ing_secret
+    _coinsCost: 20
+    _lustCost: 3
+    _availabilityMode: 2
+    _unlockBiomeNumber: 1
+    _unlockDayNumber: 1

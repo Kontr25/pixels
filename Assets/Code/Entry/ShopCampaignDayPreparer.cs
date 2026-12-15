@@ -9,7 +9,7 @@ namespace Game.Entry
     /// <summary>
     /// Вспомогательная подготовка и восстановление сессии рабочего дня кампании:
     /// сборка новой очереди со спокойной точкой 1 и служебной точкой финала, а также
-    /// восстановление сохранённого дня с зажатием индексов (Inv-1) и резервной пересборкой хвоста (Inv-5).
+    /// восстановление сохранённого дня с атомарным зажатием индексов (Inv-1) и резервной пересборкой хвоста (Inv-5).
     /// </summary>
     internal sealed class ShopCampaignDayPreparer
     {
@@ -53,70 +53,38 @@ namespace Game.Entry
         /// записывает спокойную точку 1 через <see cref="GameHost.ChangeTogether"/> и фиксирует служебную
         /// точку начала финального дня (1Б), если это последний день кампании.
         /// </summary>
-        public async Awaitable<PreparedDayContext> StartFreshDayAsync(
+        public Awaitable<PreparedDayContext> StartFreshDayAsync(
             int biomeIndex,
             int dayIndex,
             bool clearRetriesOnStart)
         {
-            var biome = _campaignConfig.Biomes[biomeIndex];
-            var dayConfig = biome.Days[dayIndex];
-            List<PlannedVisit> visits = null;
-
-            _host.ChangeTogether(() =>
-            {
-                _host.ChangeSection<ProgressionSection>(progression =>
-                {
-                    if (clearRetriesOnStart)
-                        progression.ClearPendingRetries();
-
-                    progression.PruneInvalidRetries(biome.BiomeId, dayIndex, biome.Days.Count);
-                    var dueRetries = progression.GetDueRetries(biome.BiomeId, dayIndex);
-                    visits = _host.ChangeSection<ShopNoRepeatSection, List<PlannedVisit>>(
-                        noRepeat => DayQueueBuilder.Build(
-                            biome,
-                            dayConfig,
-                            dayIndex,
-                            _guestCatalog,
-                            noRepeat,
-                            dueRetries,
-                            _random));
-
-                    var consumedIds = CollectRetryIds(dueRetries);
-                    progression.BeginDay(biomeIndex, dayIndex, visits, consumedIds);
-                });
-            });
-
-            var isFinalDay = IsFinalCampaignDay(biomeIndex, dayIndex);
-
-            if (isFinalDay)
-                await _host.SaveFinalDayStartAsync();
-
-            var session = new ShopDaySession(dayConfig, visits);
-            return new PreparedDayContext(biomeIndex, dayIndex, biome, dayConfig, isFinalDay, session);
+            return StartFreshDayCoreAsync(biomeIndex, dayIndex, clearRetriesOnStart, clampBounds: false);
         }
 
         /// <summary>
-        /// Восстанавливает сохранённый день из <see cref="ProgressionSection"/> с зажатием индексов (Inv-1)
-        /// и пересборкой остатка очереди при удалённых ссылках конфига (Inv-5).
+        /// Восстанавливает сохранённый день из <see cref="ProgressionSection"/> без лишних записей на диск:
+        /// зажимает индексы (Inv-1) атомарно со стартом дня и пересобирает остаток при удалённых конфигах (Inv-5).
         /// </summary>
         public async Awaitable<PreparedDayContext> RestoreDayAsync()
         {
+            var state = _host.ReadSection<ProgressionSection, RestoredProgressionData>(ReadProgressionData);
             var biomeCount = _campaignConfig.Biomes.Count;
-            var savedBiome = _host.ReadSection<ProgressionSection, int>(section => section.BiomeIndex);
-            var clampedBiome = Math.Min(Math.Max(0, savedBiome), biomeCount - 1);
+            var clampedBiome = Math.Min(Math.Max(0, state.BiomeIndex), biomeCount - 1);
             var clampedBiomeDaysCount = _campaignConfig.Biomes[clampedBiome].Days.Count;
+            var maxDay = Math.Max(0, clampedBiomeDaysCount - 1);
+            var clampedDay = clampedBiome != state.BiomeIndex
+                ? maxDay
+                : Math.Min(Math.Max(0, state.DayIndex), maxDay);
 
-            var wasClamped = _host.ChangeSection<ProgressionSection, bool>(
-                section => section.ClampProgression(biomeCount, clampedBiomeDaysCount));
-
-            if (wasClamped)
+            if (clampedBiome != state.BiomeIndex || clampedDay != state.DayIndex)
+            {
                 Debug.LogWarning(
                     $"Сохранённые индексы кампании вышли за пределы актуальной кампании и были зажаты к биому {clampedBiome + 1}.");
-
-            var state = _host.ReadSection<ProgressionSection, RestoredProgressionData>(ReadProgressionData);
+                return await StartFreshDayCoreAsync(clampedBiome, clampedDay, clearRetriesOnStart: false, clampBounds: true);
+            }
 
             if (state.Stage == DayProgressStage.NotStarted)
-                return await StartFreshDayAsync(state.BiomeIndex, state.DayIndex, clearRetriesOnStart: false);
+                return await StartFreshDayCoreAsync(state.BiomeIndex, state.DayIndex, clearRetriesOnStart: false, clampBounds: false);
 
             var biome = _campaignConfig.Biomes[state.BiomeIndex];
             var dayConfig = biome.Days[state.DayIndex];
@@ -128,12 +96,7 @@ namespace Game.Entry
                     dayConfig,
                     Array.Empty<PlannedVisit>(),
                     ShopDayPhase.DayEnd,
-                    state.ActiveVisits.Count,
-                    state.ServedCount,
-                    state.RefusedCount,
-                    state.FailedCount,
-                    state.TotalCoinsDelta,
-                    state.TotalLustDelta);
+                    state.ActiveVisits.Count);
                 return new PreparedDayContext(state.BiomeIndex, state.DayIndex, biome, dayConfig, isFinalDay, completedSession);
             }
 
@@ -163,6 +126,9 @@ namespace Game.Entry
                 });
             }
 
+            if (isFinalDay)
+                await _host.EnsureFinalDayStartSavedAsync();
+
             var initialPhase = state.Stage == DayProgressStage.MorningPending
                 ? ShopDayPhase.MorningBriefing
                 : ShopDayPhase.FreeTime;
@@ -171,14 +137,59 @@ namespace Game.Entry
                 dayConfig,
                 remainingVisits,
                 initialPhase,
-                state.NextVisitIndex,
-                state.ServedCount,
-                state.RefusedCount,
-                state.FailedCount,
-                state.TotalCoinsDelta,
-                state.TotalLustDelta);
+                state.NextVisitIndex);
 
             return new PreparedDayContext(state.BiomeIndex, state.DayIndex, biome, dayConfig, isFinalDay, session);
+        }
+
+        /// <summary>
+        /// Внутри одной группы <see cref="GameHost.ChangeTogether"/> при необходимости зажимает прогрессию,
+        /// собирает новую очередь дня, фиксирует спокойную точку 1 и при финальном дне сохраняет точку 1Б.
+        /// </summary>
+        private async Awaitable<PreparedDayContext> StartFreshDayCoreAsync(
+            int biomeIndex,
+            int dayIndex,
+            bool clearRetriesOnStart,
+            bool clampBounds)
+        {
+            var biome = _campaignConfig.Biomes[biomeIndex];
+            var dayConfig = biome.Days[dayIndex];
+            List<PlannedVisit> visits = null;
+
+            _host.ChangeTogether(() =>
+            {
+                _host.ChangeSection<ProgressionSection>(progression =>
+                {
+                    if (clampBounds)
+                        progression.ClampProgression(_campaignConfig.Biomes.Count, biome.Days.Count);
+
+                    if (clearRetriesOnStart)
+                        progression.ClearPendingRetries();
+
+                    progression.PruneInvalidRetries(biome.BiomeId, dayIndex, biome.Days.Count);
+                    var dueRetries = progression.GetDueRetries(biome.BiomeId, dayIndex);
+                    visits = _host.ChangeSection<ShopNoRepeatSection, List<PlannedVisit>>(
+                        noRepeat => DayQueueBuilder.Build(
+                            biome,
+                            dayConfig,
+                            dayIndex,
+                            _guestCatalog,
+                            noRepeat,
+                            dueRetries,
+                            _random));
+
+                    var consumedIds = CollectRetryIds(dueRetries);
+                    progression.BeginDay(biomeIndex, dayIndex, visits, consumedIds);
+                });
+            });
+
+            var isFinalDay = IsFinalCampaignDay(biomeIndex, dayIndex);
+
+            if (isFinalDay)
+                await _host.SaveFinalDayStartAsync();
+
+            var session = new ShopDaySession(dayConfig, visits);
+            return new PreparedDayContext(biomeIndex, dayIndex, biome, dayConfig, isFinalDay, session);
         }
 
         /// <summary>
@@ -213,11 +224,6 @@ namespace Game.Entry
                 section.DayIndex,
                 section.DayStage,
                 section.NextVisitIndex,
-                section.ServedCount,
-                section.RefusedCount,
-                section.FailedCount,
-                section.TotalCoinsDelta,
-                section.TotalLustDelta,
                 new List<PlannedVisitSnapshot>(section.ActiveDayVisits));
         }
 
@@ -289,22 +295,12 @@ namespace Game.Entry
                 int dayIndex,
                 DayProgressStage stage,
                 int nextVisitIndex,
-                int servedCount,
-                int refusedCount,
-                int failedCount,
-                int totalCoinsDelta,
-                int totalLustDelta,
                 List<PlannedVisitSnapshot> activeVisits)
             {
                 BiomeIndex = biomeIndex;
                 DayIndex = dayIndex;
                 Stage = stage;
                 NextVisitIndex = nextVisitIndex;
-                ServedCount = servedCount;
-                RefusedCount = refusedCount;
-                FailedCount = failedCount;
-                TotalCoinsDelta = totalCoinsDelta;
-                TotalLustDelta = totalLustDelta;
                 ActiveVisits = activeVisits;
             }
 
@@ -327,31 +323,6 @@ namespace Game.Entry
             /// 0-based индекс следующего необслуженного визита.
             /// </summary>
             public int NextVisitIndex { get; }
-
-            /// <summary>
-            /// Число обслуженных гостей.
-            /// </summary>
-            public int ServedCount { get; }
-
-            /// <summary>
-            /// Число отказов.
-            /// </summary>
-            public int RefusedCount { get; }
-
-            /// <summary>
-            /// Число провалов.
-            /// </summary>
-            public int FailedCount { get; }
-
-            /// <summary>
-            /// Суммарная дельта монет дня.
-            /// </summary>
-            public int TotalCoinsDelta { get; }
-
-            /// <summary>
-            /// Суммарная дельта похоти дня.
-            /// </summary>
-            public int TotalLustDelta { get; }
 
             /// <summary>
             /// Сохранённая очередь дня.

@@ -1,0 +1,28 @@
+{
+    "name": "Game.Testbed.Node03Lab",
+    "rootNamespace": "Game.Testbed.Node03Lab",
+    "references": [
+        "Game.Ids",
+        "Game.Player",
+        "Game.Host",
+        "Game.Economy",
+        "Game.Shop",
+        "Game.ShopView",
+        "Game.Entry",
+        "StarterKit.UI",
+        "StarterKit.Tooltips",
+        "StarterKit.Localization",
+        "Vortex.Tools.StateSwitcher",
+        "UnityEngine.UI",
+        "Unity.TextMeshPro"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

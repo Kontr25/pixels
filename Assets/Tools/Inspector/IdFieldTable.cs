@@ -105,8 +105,15 @@ namespace Game.Tools.Inspector
             Add(table, "Game.Shop.FixedVisitSlot", "_scriptedVisitId", IdFieldKind.ScriptedVisit);
             Add(table, "Game.ShopView.BiomeLookEntry", "_biomeId", IdFieldKind.Biome);
             Add(table, "Game.ShopView.ProductLookEntry", "_id", IdFieldKind.Product);
+            Add(table, "Game.ShopView.ProductVariantLookEntry", "_id", IdFieldKind.ProductVariant);
+            Add(table, "Game.ShopView.IngredientLookEntry", "_id", IdFieldKind.Ingredient);
             Add(table, "Game.ShopView.GuestLookEntry", "_guestId", IdFieldKind.Guest);
             Add(table, "Game.ShopView.GuestSkinLook", "_skinId", IdFieldKind.GuestSkin);
+            Add(table, "Game.Economy.IngredientDefinition", "_id", IdFieldKind.Ingredient);
+            Add(table, "Game.Economy.IngredientAmount", "_ingredientId", IdFieldKind.Ingredient);
+            Add(table, "Game.Shop.RecipeIngredient", "_ingredientId", IdFieldKind.Ingredient);
+            Add(table, "Game.Shop.ProductVariantDefinition", "_variantId", IdFieldKind.ProductVariant);
+            Add(table, "Game.Shop.OrderProductOption", "_variantId", IdFieldKind.ProductVariant);
 
             return table;
         }

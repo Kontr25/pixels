@@ -166,6 +166,9 @@ namespace Game.Shop
                 case ServiceResultKind.Refused:
                     RefusedCount++;
                     break;
+                case ServiceResultKind.FailedMood:
+                case ServiceResultKind.FailedCraft:
+                case ServiceResultKind.FailedNoResources:
                 default:
                     FailedCount++;
                     break;
@@ -221,6 +224,7 @@ namespace Game.Shop
             if (clampedBiome == BiomeIndex && clampedDay == DayIndex)
                 return false;
 
+            var biomeChanged = clampedBiome != BiomeIndex;
             BiomeIndex = clampedBiome;
             DayIndex = clampedDay;
             DayStage = DayProgressStage.NotStarted;
@@ -231,6 +235,10 @@ namespace Game.Shop
             TotalCoinsDelta = 0;
             TotalLustDelta = 0;
             _activeDayVisits.Clear();
+
+            if (biomeChanged)
+                _pendingRetries.Clear();
+
             return true;
         }
 
@@ -345,11 +353,19 @@ namespace Game.Shop
             TotalCoinsDelta = snapshot.TotalCoinsDelta;
             TotalLustDelta = snapshot.TotalLustDelta;
 
-            RestoreActiveVisits(snapshot.ActiveDayVisits);
+            var droppedBeforeNext = RestoreActiveVisits(snapshot.ActiveDayVisits, NextVisitIndex);
             RestorePendingRetries(snapshot.PendingRetries);
+
+            NextVisitIndex = Math.Max(0, NextVisitIndex - droppedBeforeNext);
 
             if (NextVisitIndex > _activeDayVisits.Count)
                 NextVisitIndex = _activeDayVisits.Count;
+
+            if (_activeDayVisits.Count == 0 && DayStage != DayProgressStage.DayCompleted)
+            {
+                DayStage = DayProgressStage.NotStarted;
+                NextVisitIndex = 0;
+            }
         }
 
         /// <summary>
@@ -367,7 +383,8 @@ namespace Game.Shop
 
             var failed = outcome.ResultKind == ServiceResultKind.Refused
                 || outcome.ResultKind == ServiceResultKind.FailedMood
-                || outcome.ResultKind == ServiceResultKind.FailedCraft;
+                || outcome.ResultKind == ServiceResultKind.FailedCraft
+                || outcome.ResultKind == ServiceResultKind.FailedNoResources;
 
             if (!failed)
                 return;
@@ -429,11 +446,14 @@ namespace Game.Shop
 
         /// <summary>
         /// Переносит валидные записи активной очереди дня из снимка, отбрасывая пустые с предупреждением.
+        /// Возвращает число отброшенных записей, стоявших строго до <paramref name="originalNextVisitIndex"/>.
         /// </summary>
-        private void RestoreActiveVisits(List<PlannedVisitSnapshot> rawVisits)
+        private int RestoreActiveVisits(List<PlannedVisitSnapshot> rawVisits, int originalNextVisitIndex)
         {
             if (rawVisits == null)
-                return;
+                return 0;
+
+            var droppedBeforeNext = 0;
 
             for (var index = 0; index < rawVisits.Count; index++)
             {
@@ -441,6 +461,9 @@ namespace Game.Shop
 
                 if (item == null || string.IsNullOrWhiteSpace(item.GuestId) || string.IsNullOrWhiteSpace(item.OrderId))
                 {
+                    if (index < originalNextVisitIndex)
+                        droppedBeforeNext++;
+
                     Debug.LogWarning($"Раздел '{SectionKey}': пустой элемент очереди дня [{index}] отброшен.");
                     continue;
                 }
@@ -459,6 +482,8 @@ namespace Game.Shop
                     RetryPlacementIndex = item.RetryPlacementIndex < 1 ? 1 : item.RetryPlacementIndex
                 });
             }
+
+            return droppedBeforeNext;
         }
 
         /// <summary>

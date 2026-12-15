@@ -1,14 +1,15 @@
 using System;
 using Game.Host;
 using Game.MainMenu;
-using Game.ShopView;
+using StarterKit.Localization;
 using StarterKit.UI;
 
 namespace Game.Entry
 {
     /// <summary>
-    /// Контроллер главного меню: показывает окно, обновляет доступность «Продолжить» по событиям хозяина,
-    /// запрашивает подтверждение перед перезаписью существующего прохождения и передаёт команды хозяину.
+    /// Контроллер главного меню: показывает окно, отображает фоновую проверку сохранений,
+    /// обновляет доступность «Продолжить» по событиям хозяина, запрашивает подтверждение
+    /// перед перезаписью существующего прохождения и передаёт команды хозяину.
     /// </summary>
     public sealed class MainMenuController : IDisposable
     {
@@ -43,7 +44,7 @@ namespace Game.Entry
         private bool _disposed;
 
         /// <summary>
-        /// Связывает хозяина с окном меню и сразу синхронизирует видимость.
+        /// Связывает хозяина с окном меню и сразу синхронизирует видимость и состояние загрузки.
         /// </summary>
         public MainMenuController(
             GameHost host,
@@ -58,6 +59,7 @@ namespace Game.Entry
 
             _host.StageChanged += OnStageChanged;
             _host.CanContinueChanged += OnCanContinueChanged;
+            _host.CheckingAutosaveChanged += OnCheckingAutosaveChanged;
             _view.ContinueClicked += OnContinueClicked;
             _view.NewGameClicked += OnNewGameClicked;
             _view.QuitClicked += Quit;
@@ -75,6 +77,7 @@ namespace Game.Entry
             _disposed = true;
             _host.StageChanged -= OnStageChanged;
             _host.CanContinueChanged -= OnCanContinueChanged;
+            _host.CheckingAutosaveChanged -= OnCheckingAutosaveChanged;
             _view.ContinueClicked -= OnContinueClicked;
             _view.NewGameClicked -= OnNewGameClicked;
             _view.QuitClicked -= Quit;
@@ -82,14 +85,19 @@ namespace Game.Entry
         }
 
         /// <summary>
-        /// Показывает окно в меню и прячет во всё остальное время.
+        /// Показывает окно в меню и прячет во всё остальное время, закрывая незавершённое подтверждение.
         /// </summary>
         private void OnStageChanged(GameStage stage)
         {
             if (stage == GameStage.Menu)
-                _view.Show(_host.CanContinue);
+            {
+                _view.Show(_host.CanContinue, _host.IsCheckingAutosave);
+            }
             else
+            {
+                _confirmDialog?.Dismiss();
                 _view.Hide();
+            }
         }
 
         /// <summary>
@@ -98,15 +106,24 @@ namespace Game.Entry
         private void OnCanContinueChanged(bool canContinue)
         {
             if (_host.Stage == GameStage.Menu)
-                _view.Show(canContinue);
+                _view.SetLoading(_host.IsCheckingAutosave, canContinue);
         }
 
         /// <summary>
-        /// Передаёт запрос продолжения игры хозяину, если не открыто окно подтверждения.
+        /// Обновляет индикатор и доступность кнопок меню при начале или завершении фоновой проверки сейва.
+        /// </summary>
+        private void OnCheckingAutosaveChanged(bool isChecking)
+        {
+            if (_host.Stage == GameStage.Menu)
+                _view.SetLoading(isChecking, _host.CanContinue);
+        }
+
+        /// <summary>
+        /// Передаёт запрос продолжения игры хозяину, если не идёт проверка сейва и не открыто подтверждение.
         /// </summary>
         private void OnContinueClicked()
         {
-            if (_confirmingNewGame)
+            if (_confirmingNewGame || _host.IsCheckingAutosave)
                 return;
 
             _host.Continue();
@@ -117,7 +134,7 @@ namespace Game.Entry
         /// </summary>
         private async void OnNewGameClicked()
         {
-            if (_disposed || _confirmingNewGame || _host.Stage != GameStage.Menu)
+            if (_disposed || _confirmingNewGame || _host.IsCheckingAutosave || _host.Stage != GameStage.Menu)
                 return;
 
             if (_host.CanContinue && _confirmDialog != null)
@@ -127,14 +144,14 @@ namespace Game.Entry
 
                 try
                 {
-                    confirmed = await _confirmDialog.Ask(ShopLocalization.Resolve(_confirmNewGameKey));
+                    confirmed = await _confirmDialog.Ask(TextDictionary.TranslateOrKey(_confirmNewGameKey));
                 }
                 finally
                 {
                     _confirmingNewGame = false;
                 }
 
-                if (!confirmed || _disposed || _host.Stage != GameStage.Menu)
+                if (!confirmed || _disposed || _host.IsCheckingAutosave || _host.Stage != GameStage.Menu)
                     return;
             }
 

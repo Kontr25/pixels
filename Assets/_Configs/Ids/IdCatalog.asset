@@ -51,6 +51,14 @@ MonoBehaviour:
   - _name: ScriptedVisits
     _ids:
     - scripted_visit_01
+  - _name: Ingredients
+    _ids:
+    - ing_oil_base
+    - ing_herbs
+    - ing_lust_essence
+    - ing_secret_spice
+  - _name: ProductVariants
+    _ids: []
   _bindings:
   - _field: 0
     _categories:
@@ -73,3 +81,9 @@ MonoBehaviour:
   - _field: 6
     _categories:
     - ScriptedVisits
+  - _field: 7
+    _categories:
+    - Ingredients
+  - _field: 8
+    _categories:
+    - ProductVariants

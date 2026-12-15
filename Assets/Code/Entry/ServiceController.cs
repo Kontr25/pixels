@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using Game.Economy;
 using Game.Host;
 using Game.Shop;
 using Game.ShopView;
@@ -11,15 +12,36 @@ namespace Game.Entry
 {
     /// <summary>
     /// Контроллер обслуживания одного гостя: связывает чистую модель <see cref="ServiceSession"/>
-    /// с экраном <see cref="ShopDayView"/>, проигрывателем сцен <see cref="GameHost"/> и швом <see cref="ICraftMode"/>.
-    /// При отмене возвращает пустой итог без начисления наград и штрафов.
+    /// с экраном <see cref="ShopDayView"/>, проигрывателем сцен <see cref="GameHost"/>,
+    /// контроллером магазина ресурсов <see cref="ResourceShopController"/> и швом <see cref="ICraftMode"/>.
+    /// При отмене возвращает пустой итог без начисления наград, штрафов и списания рецепта.
     /// </summary>
     public sealed class ServiceController
     {
         /// <summary>
-        /// Хозяин игры для запуска сцен и чтения/записи переменных сценария.
+        /// Хозяин игры для запуска сцен, чтения состояния и валют.
         /// </summary>
         private readonly GameHost _host;
+
+        /// <summary>
+        /// Каталог ингредиентов экономики для расчёта нехватки и тупика.
+        /// </summary>
+        private readonly IngredientCatalog _ingredientCatalog;
+
+        /// <summary>
+        /// Конфиг экономики для учёта курсов обмена при проверке тупика.
+        /// </summary>
+        private readonly EconomyConfig _economyConfig;
+
+        /// <summary>
+        /// Каталог вида ингредиентов для ключей названий в подсказках рецепта.
+        /// </summary>
+        private readonly IngredientLookCatalog _ingredientLooks;
+
+        /// <summary>
+        /// Контроллер всплывающего окна магазина ресурсов и обмена валют.
+        /// </summary>
+        private readonly ResourceShopController _resourceShopController;
 
         /// <summary>
         /// Источник случайных чисел для выбора сцен и реплик ухода.
@@ -29,9 +51,20 @@ namespace Game.Entry
         /// <summary>
         /// Создаёт контроллер обслуживания.
         /// </summary>
-        public ServiceController(GameHost host, System.Random random)
+        public ServiceController(
+            GameHost host,
+            IngredientCatalog ingredientCatalog,
+            EconomyConfig economyConfig,
+            IngredientLookCatalog ingredientLooks,
+            ResourceShopController resourceShopController,
+            System.Random random)
         {
             _host = host != null ? host : throw new ArgumentNullException(nameof(host));
+            _ingredientCatalog = ingredientCatalog;
+            _economyConfig = economyConfig;
+            _ingredientLooks = ingredientLooks;
+            _resourceShopController = resourceShopController
+                ?? throw new ArgumentNullException(nameof(resourceShopController));
             _random = random ?? new System.Random();
         }
 
@@ -42,6 +75,8 @@ namespace Game.Entry
         public async Awaitable<ServiceOutcome> RunVisitAsync(
             PlannedVisit visit,
             CampaignConfig campaignConfig,
+            int biomeIndex,
+            int dayIndex,
             ShopDayView view,
             ICraftMode craftMode,
             CancellationToken cancellationToken)
@@ -71,13 +106,13 @@ namespace Game.Entry
 
                 if (session.Phase == ServicePhase.ProductSelection)
                 {
-                    if (!await RunProductsAsync(session, view, cancellationToken))
+                    if (!await RunProductsAsync(session, biomeIndex, dayIndex, view, cancellationToken))
                         return null;
                 }
 
                 if (session.Phase == ServicePhase.Crafting)
                 {
-                    if (!await RunCraftAsync(session, craftMode, cancellationToken))
+                    if (!await RunCraftAsync(session, biomeIndex, dayIndex, craftMode, cancellationToken))
                         return null;
                 }
 
@@ -92,6 +127,7 @@ namespace Game.Entry
             finally
             {
                 session.StateChanged -= SyncMood;
+                _resourceShopController.Close();
                 TooltipController.HideAll();
             }
         }
@@ -203,10 +239,12 @@ namespace Game.Entry
         }
 
         /// <summary>
-        /// Проводит этап 2 дедукции (выбор товара с подсказками) до перехода к крафту или ухода гостя.
+        /// Проводит этап 2 дедукции (выбор товара с проверкой ингредиентов, докупкой и защитой от тупика).
         /// </summary>
         private async Awaitable<bool> RunProductsAsync(
             ServiceSession session,
+            int biomeIndex,
+            int dayIndex,
             ShopDayView view,
             CancellationToken cancellationToken)
         {
@@ -219,19 +257,75 @@ namespace Game.Entry
 
                 if (session.Phase != ServicePhase.ProductSelection)
                 {
+                    _resourceShopController.Close();
                     TooltipController.HideAll();
                     phaseDone.TrySetResult(true);
                     return;
                 }
 
-                var items = BuildProductViewData(session);
-                view.ShowProducts(items);
+                var inventory = ReadInventory();
+                var items = BuildProductViewData(session, inventory);
+                var isDeadlock = IsDeadlock(session, inventory, biomeIndex, dayIndex);
+                view.ShowProducts(items, isDeadlock);
             }
 
-            void OnSlotClicked(int index) => session.SelectProduct(index);
+            void OnCurrenciesChanged(int coins, int lust) => Refresh();
+
+            void OnSlotClicked(int index)
+            {
+                if (session.Phase != ServicePhase.ProductSelection)
+                    return;
+
+                if (index < 0 || index >= session.ActiveProducts.Count)
+                    return;
+
+                if (ContainsIndex(session.RejectedProductIndices, index))
+                    return;
+
+                var option = session.ActiveProducts[index];
+                var effectiveAmounts = ExtractEffectiveRecipeAmounts(option);
+                var inventory = ReadInventory();
+
+                if (!RecipeEconomyRules.HasIngredients(effectiveAmounts, inventory))
+                {
+                    TooltipController.HideAll();
+                    _resourceShopController.OpenForMissingIngredients(effectiveAmounts, biomeIndex, dayIndex);
+                    return;
+                }
+
+                _resourceShopController.Close();
+                session.SelectProduct(index);
+            }
+
+            void OnResourceShopClicked()
+            {
+                if (session.Phase != ServicePhase.ProductSelection)
+                    return;
+
+                TooltipController.HideAll();
+                _resourceShopController.Open(biomeIndex, dayIndex);
+            }
+
+            void OnReleaseGuestClicked()
+            {
+                if (session.Phase != ServicePhase.ProductSelection)
+                    return;
+
+                var inventory = ReadInventory();
+
+                if (!IsDeadlock(session, inventory, biomeIndex, dayIndex))
+                    return;
+
+                _resourceShopController.Close();
+                session.FailByNoResources();
+            }
 
             session.StateChanged += Refresh;
+            _resourceShopController.InventoryOrCurrenciesChanged += Refresh;
+            _host.CurrenciesChanged += OnCurrenciesChanged;
             view.ProductSlotClicked += OnSlotClicked;
+            view.ProductResourceShopClicked += OnResourceShopClicked;
+            view.ReleaseGuestClicked += OnReleaseGuestClicked;
             Refresh();
 
             try
@@ -244,27 +338,42 @@ namespace Game.Entry
             }
             finally
             {
+                _resourceShopController.Close();
                 TooltipController.HideAll();
                 session.StateChanged -= Refresh;
+                _resourceShopController.InventoryOrCurrenciesChanged -= Refresh;
+                _host.CurrenciesChanged -= OnCurrenciesChanged;
                 view.ProductSlotClicked -= OnSlotClicked;
+                view.ProductResourceShopClicked -= OnResourceShopClicked;
+                view.ReleaseGuestClicked -= OnReleaseGuestClicked;
             }
         }
 
         /// <summary>
-        /// Запускает режим изготовления товара через шов <see cref="ICraftMode"/> и передаёт исход в сессию.
+        /// Запускает режим изготовления товара через шов <see cref="ICraftMode"/> и передаёт результат в сессию.
         /// </summary>
         private async Awaitable<bool> RunCraftAsync(
             ServiceSession session,
+            int biomeIndex,
+            int dayIndex,
             ICraftMode craftMode,
             CancellationToken cancellationToken)
         {
-            var productId = session.ChosenProductOption.Product.Id;
-            var result = await craftMode.Run(new CraftRequest(productId), cancellationToken);
+            var option = session.ChosenProductOption;
+            var effectiveRecipe = option.Product.GetEffectiveRecipe(option.VariantId);
+            var request = new CraftRequest(
+                option.Product.Id,
+                option.VariantId,
+                effectiveRecipe,
+                ct => _resourceShopController.OpenAndWaitClosedAsync(biomeIndex, dayIndex, ct));
+
+            var result = await craftMode.Run(request, cancellationToken);
+            _resourceShopController.Close();
 
             if (result.Outcome == CraftOutcomeKind.Cancelled || cancellationToken.IsCancellationRequested)
                 return false;
 
-            session.CompleteCraft(result.Outcome);
+            session.CompleteCraft(result);
             return true;
         }
 
@@ -358,6 +467,14 @@ namespace Game.Entry
         }
 
         /// <summary>
+        /// Читает подключённую секцию склада из хозяина игры.
+        /// </summary>
+        private InventorySection ReadInventory()
+        {
+            return _host.ReadSection<InventorySection, InventorySection>(section => section);
+        }
+
+        /// <summary>
         /// Читает булеву переменную отказа из проигрывателя сцен. Отсутствующая или небулева переменная считается ложью.
         /// </summary>
         private bool ReadRefuseFlag(string variableName)
@@ -368,6 +485,38 @@ namespace Game.Entry
             return variable.Kind == SceneVariableKind.Flag
                 && bool.TryParse(variable.Value, out var flag)
                 && flag;
+        }
+
+        /// <summary>
+        /// Проверяет ресурсный тупик для всех не отброшенных товаров на столе (Inv-7).
+        /// </summary>
+        private bool IsDeadlock(
+            ServiceSession session,
+            InventorySection inventory,
+            int biomeIndex,
+            int dayIndex)
+        {
+            var options = session.ActiveProducts;
+            var rejected = session.RejectedProductIndices;
+            var nonRejectedRecipes = new List<IReadOnlyList<IngredientAmount>>(options.Count);
+
+            for (var index = 0; index < options.Count; index++)
+            {
+                if (ContainsIndex(rejected, index))
+                    continue;
+
+                nonRejectedRecipes.Add(ExtractEffectiveRecipeAmounts(options[index]));
+            }
+
+            return RecipeEconomyRules.IsNoResourcesDeadlock(
+                nonRejectedRecipes,
+                _ingredientCatalog,
+                _economyConfig,
+                inventory,
+                biomeIndex,
+                dayIndex,
+                _host.Coins,
+                _host.Lust);
         }
 
         /// <summary>
@@ -393,9 +542,12 @@ namespace Game.Entry
         }
 
         /// <summary>
-        /// Преобразует активные товары модели в данные отображения слотов вида.
+        /// Преобразует активные товары модели в данные отображения слотов с учётом нехватки ингредиентов (Inv-9)
+        /// и строк рецепта для всплывающей подсказки.
         /// </summary>
-        private static List<ProductSlotViewData> BuildProductViewData(ServiceSession session)
+        private List<ProductSlotViewData> BuildProductViewData(
+            ServiceSession session,
+            InventorySection inventory)
         {
             var options = session.ActiveProducts;
             var items = new List<ProductSlotViewData>(options.Count);
@@ -403,13 +555,66 @@ namespace Game.Entry
 
             for (var index = 0; index < options.Count; index++)
             {
-                var state = ContainsIndex(rejected, index)
-                    ? ProductSlotState.Rejected
-                    : ProductSlotState.Available;
-                items.Add(new ProductSlotViewData(options[index].Product.Id, state));
+                var option = options[index];
+                var effectiveAmounts = ExtractEffectiveRecipeAmounts(option);
+                ProductSlotState state;
+
+                if (ContainsIndex(rejected, index))
+                    state = ProductSlotState.Rejected;
+                else if (!RecipeEconomyRules.HasIngredients(effectiveAmounts, inventory))
+                    state = ProductSlotState.InsufficientIngredients;
+                else
+                    state = ProductSlotState.Available;
+
+                var recipeLines = BuildRecipeLines(effectiveAmounts, inventory);
+                items.Add(new ProductSlotViewData(option.Product.Id, state, option.VariantId, recipeLines));
             }
 
             return items;
+        }
+
+        /// <summary>
+        /// Собирает строки состава рецепта с локализованными ключами названий и остатками для подсказки.
+        /// </summary>
+        private IReadOnlyList<ProductRecipeLineViewData> BuildRecipeLines(
+            IReadOnlyList<IngredientAmount> recipe,
+            InventorySection inventory)
+        {
+            if (recipe == null || recipe.Count == 0)
+                return Array.Empty<ProductRecipeLineViewData>();
+
+            var lines = new List<ProductRecipeLineViewData>(recipe.Count);
+
+            for (var index = 0; index < recipe.Count; index++)
+            {
+                var item = recipe[index];
+                var nameKey = _ingredientLooks != null && _ingredientLooks.TryGetEntry(item.IngredientId, out var look)
+                    ? look.NameKey
+                    : item.IngredientId;
+                var inStock = inventory != null ? inventory.CountOf(item.IngredientId) : 0;
+                lines.Add(new ProductRecipeLineViewData(nameKey, inStock, item.Amount));
+            }
+
+            return lines;
+        }
+
+        /// <summary>
+        /// Переводит итоговый рецепт опции товара в формат пар экономики <see cref="IngredientAmount"/>.
+        /// </summary>
+        private static List<IngredientAmount> ExtractEffectiveRecipeAmounts(OrderProductOption option)
+        {
+            var recipe = option.Product.GetEffectiveRecipe(option.VariantId);
+            var amounts = new List<IngredientAmount>(recipe.Count);
+
+            for (var index = 0; index < recipe.Count; index++)
+            {
+                var line = recipe[index];
+
+                if (line != null && !string.IsNullOrWhiteSpace(line.IngredientId) && line.Amount > 0)
+                    amounts.Add(new IngredientAmount(line.IngredientId, line.Amount));
+            }
+
+            return amounts;
         }
 
         /// <summary>

@@ -172,6 +172,21 @@ namespace StarterKit.Localization
         }
 
         /// <summary>
+        /// Возвращает перевод по ключу или сам ключ, если словарь ещё не собран либо ключа пока нет в таблице.
+        /// Для пустого ключа возвращает пустую строку без ошибок в консоль.
+        /// </summary>
+        public static string TranslateOrKey(string key)
+        {
+            if (string.IsNullOrEmpty(key))
+                return string.Empty;
+
+            if (IsReady && TryTranslate(key, out var translated))
+                return translated;
+
+            return key;
+        }
+
+        /// <summary>
         /// Переводит шаблон по ключу и подставляет в него значения по культуре выбранного языка.
         /// Шаблон не сходится с подстановками — ошибка в консоль с ключом и шаблон как есть.
         /// </summary>

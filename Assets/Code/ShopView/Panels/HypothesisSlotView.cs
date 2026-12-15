@@ -24,7 +24,13 @@ namespace Game.ShopView
         [SerializeField] private TMP_Text _label;
 
         /// <summary>
-        /// Переключатель состояния слота (скрыт, доступен, выбран, отброшен).
+        /// Переключатель видимости содержимого слота (скрыт или виден).
+        /// </summary>
+        [StateSwitcher(typeof(VisibilityState))]
+        [SerializeField] private UIStateSwitcher _visibilitySwitcher;
+
+        /// <summary>
+        /// Переключатель визуального состояния слота (доступен, выбран, отброшен).
         /// </summary>
         [StateSwitcher(typeof(HypothesisSlotState))]
         [SerializeField] private UIStateSwitcher _stateSwitcher;
@@ -91,6 +97,9 @@ namespace Game.ShopView
             _textKey = data.TextKey;
             RefreshText();
 
+            if (_visibilitySwitcher != null)
+                _visibilitySwitcher.Set(data.State == HypothesisSlotState.Hidden ? VisibilityState.Hidden : VisibilityState.Visible);
+
             if (_stateSwitcher != null)
                 _stateSwitcher.Set(data.State);
 
@@ -116,7 +125,7 @@ namespace Game.ShopView
         private void RefreshText()
         {
             if (_label != null)
-                _label.text = ShopLocalization.Resolve(_textKey);
+                _label.text = TextDictionary.TranslateOrKey(_textKey);
         }
 
         /// <summary>

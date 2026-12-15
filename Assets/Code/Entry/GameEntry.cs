@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using Game.Economy;
 using Game.Host;
 using Game.Ids;
 using Game.MainMenu;
@@ -40,6 +41,16 @@ namespace Game.Entry
         [SerializeField] private CampaignConfig _campaignConfig;
 
         /// <summary>
+        /// Справочник ингредиентов экономики.
+        /// </summary>
+        [SerializeField] private IngredientCatalog _ingredientCatalog;
+
+        /// <summary>
+        /// Конфиг экономики (стартовый склад, курсы обмена валют и правило расхода при провале крафта).
+        /// </summary>
+        [SerializeField] private EconomyConfig _economyConfig;
+
+        /// <summary>
         /// Каталог внешнего вида и названий биомов.
         /// </summary>
         [SerializeField] private BiomeLookCatalog _biomeLooks;
@@ -53,6 +64,16 @@ namespace Game.Entry
         /// Каталог внешности и подсказок товаров.
         /// </summary>
         [SerializeField] private ProductLookCatalog _productLooks;
+
+        /// <summary>
+        /// Каталог внешности и подсказок визуальных вариантов товаров.
+        /// </summary>
+        [SerializeField] private ProductVariantLookCatalog _productVariantLooks;
+
+        /// <summary>
+        /// Каталог внешности и подсказок ингредиентов.
+        /// </summary>
+        [SerializeField] private IngredientLookCatalog _ingredientLooks;
 
         /// <summary>
         /// Имя аддитивной сцены рабочего дня магазина в Build Settings.
@@ -115,6 +136,16 @@ namespace Game.Entry
         [SerializeField] private string _errorContentInvalidKey = "ui_error_content_invalid";
 
         /// <summary>
+        /// Ключ локализации ошибки очистки старых файлов сохранений при старте новой игры.
+        /// </summary>
+        [SerializeField] private string _errorSaveClearFailedKey = "ui_error_save_clear_failed";
+
+        /// <summary>
+        /// Проигрыватель сцен новеллы.
+        /// </summary>
+        private NovelScenePlayer _scenePlayer;
+
+        /// <summary>
         /// Контроллер главного меню.
         /// </summary>
         private MainMenuController _mainMenuController;
@@ -142,12 +173,16 @@ namespace Game.Entry
                     return;
                 }
 
-                var player = await NovelScenePlayer.Create(destroyCancellationToken);
+                _scenePlayer = await NovelScenePlayer.Create(destroyCancellationToken);
                 var savesFolder = Path.Combine(Application.persistentDataPath, _savesFolderName);
                 var storage = new FilePlayerStateStorage(savesFolder, _saveWriteAttempts, _saveRetryPauseMilliseconds);
-                var host = new GameHost(player, _startingData, storage);
+                var host = new GameHost(_scenePlayer, _startingData, storage);
                 host.AttachSection(new ShopNoRepeatSection());
                 host.AttachSection(new ProgressionSection());
+                var startingInventory = _economyConfig != null
+                    ? _economyConfig.CreateStartingSnapshot()
+                    : new InventorySnapshot();
+                host.AttachSection(new InventorySection(startingInventory));
 
                 _mainMenuController = new MainMenuController(host, _mainMenu, _confirmDialog, _confirmNewGameKey);
                 _pauseController = new PauseController(host, _pause, _escape);
@@ -156,13 +191,18 @@ namespace Game.Entry
                     _idCatalog,
                     _guestCatalog,
                     _campaignConfig,
+                    _ingredientCatalog,
+                    _economyConfig,
                     _biomeLooks,
                     _guestLooks,
                     _productLooks,
+                    _productVariantLooks,
+                    _ingredientLooks,
                     _shopDaySceneName,
                     _errorDialog,
                     _errorSaveUnreadableKey,
-                    _errorContentInvalidKey);
+                    _errorContentInvalidKey,
+                    _errorSaveClearFailedKey);
             }
             catch (OperationCanceledException)
             {
@@ -177,6 +217,7 @@ namespace Game.Entry
             _shopDayController?.Dispose();
             _pauseController?.Dispose();
             _mainMenuController?.Dispose();
+            _scenePlayer?.Dispose();
         }
     }
 }

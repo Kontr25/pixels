@@ -16,6 +16,12 @@ namespace Game.Shop
         private ProductAsset _product;
 
         /// <summary>
+        /// Необязательный идентификатор визуального варианта товара. Пусто — базовый вид.
+        /// </summary>
+        [SerializeField, Tooltip("Необязательный вариант товара из списка Variants у ProductAsset. Пусто — базовый вид.")]
+        private string _variantId;
+
+        /// <summary>
         /// Роль товара в данном заказе.
         /// </summary>
         [SerializeField, Tooltip("Роль товара: неверный, допустимый или приоритетный.")]
@@ -61,9 +67,11 @@ namespace Game.Shop
             int coinsReward,
             int lustReward,
             string reactionScene = "",
-            string extraDialogScene = "")
+            string extraDialogScene = "",
+            string variantId = "")
         {
             _product = product;
+            _variantId = variantId ?? string.Empty;
             _role = role;
             _coinsReward = coinsReward < 0 ? 0 : coinsReward;
             _lustReward = lustReward < 0 ? 0 : lustReward;
@@ -75,6 +83,11 @@ namespace Game.Shop
         /// Самостоятельный ассет товара.
         /// </summary>
         public ProductAsset Product => _product;
+
+        /// <summary>
+        /// Необязательный идентификатор визуального варианта товара (пусто для базового вида).
+        /// </summary>
+        public string VariantId => _variantId ?? string.Empty;
 
         /// <summary>
         /// Роль товара в заказе.

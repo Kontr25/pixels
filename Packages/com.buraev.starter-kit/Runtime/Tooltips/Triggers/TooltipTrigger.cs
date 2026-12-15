@@ -29,6 +29,11 @@ namespace StarterKit.Tooltips
         private bool _isHovered;
 
         /// <summary>
+        /// Необязательные параметры подстановки, передаваемые каталогу подсказок при показе.
+        /// </summary>
+        private object[] _formatArgs;
+
+        /// <summary>
         /// Текущий идентификатор подсказки.
         /// </summary>
         public string TooltipId => _tooltipId;
@@ -44,7 +49,17 @@ namespace StarterKit.Tooltips
         /// </summary>
         public void SetTooltip(string tooltipId)
         {
+            SetTooltip(tooltipId, null);
+        }
+
+        /// <summary>
+        /// Меняет идентификатор подсказки и параметры подстановки в рантайме.
+        /// Если курсор уже наведён, подсказка сразу обновляется или скрывается.
+        /// </summary>
+        public void SetTooltip(string tooltipId, params object[] formatArgs)
+        {
             _tooltipId = tooltipId;
+            _formatArgs = formatArgs;
 
             if (!_isHovered)
                 return;
@@ -52,7 +67,7 @@ namespace StarterKit.Tooltips
             if (string.IsNullOrEmpty(_tooltipId))
                 TooltipController.Hide(this);
             else
-                TooltipController.Show(this, _tooltipId, (RectTransform)transform, _placement);
+                TooltipController.Show(this, _tooltipId, (RectTransform)transform, _placement, _formatArgs);
         }
 
         /// <summary>
@@ -60,7 +75,7 @@ namespace StarterKit.Tooltips
         /// </summary>
         public void ClearTooltip()
         {
-            SetTooltip(string.Empty);
+            SetTooltip(string.Empty, null);
         }
 
         /// <summary>
@@ -71,7 +86,7 @@ namespace StarterKit.Tooltips
             _isHovered = true;
 
             if (!string.IsNullOrEmpty(_tooltipId))
-                TooltipController.Show(this, _tooltipId, (RectTransform)transform, _placement);
+                TooltipController.Show(this, _tooltipId, (RectTransform)transform, _placement, _formatArgs);
         }
 
         /// <summary>

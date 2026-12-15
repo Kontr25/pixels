@@ -28,6 +28,11 @@ namespace Game.Shop
         /// <summary>
         /// Отказ от обслуживания во время диалога.
         /// </summary>
-        Refused = 4
+        Refused = 4,
+
+        /// <summary>
+        /// Провал обслуживания из-за нехватки ингредиентов и валют на докупку (отпуск гостя при тупике).
+        /// </summary>
+        FailedNoResources = 5
     }
 }

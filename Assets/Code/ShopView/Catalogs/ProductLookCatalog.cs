@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using StarterKit.Localization;
 using StarterKit.Tooltips;
 using UnityEngine;
 
@@ -68,12 +69,14 @@ namespace Game.ShopView
         }
 
         /// <summary>
-        /// Собирает переведённые название, описание и иконку для стандартного окна подсказки.
+        /// Собирает переведённые название, описание (с динамическими строками рецепта, если они переданы) и иконку.
         /// </summary>
         protected override StandardTooltipData BuildViewData(ProductLookEntry entry, object[] formatArgs)
         {
-            var title = ShopLocalization.Resolve(entry.NameKey);
-            var description = ShopLocalization.Resolve(entry.DescriptionKey);
+            var title = TextDictionary.TranslateOrKey(entry.NameKey);
+            var description = ProductTooltipRecipeFormatter.AppendRecipeLines(
+                TextDictionary.TranslateOrKey(entry.DescriptionKey),
+                formatArgs);
             return new StandardTooltipData(title, description, entry.Icon);
         }
     }

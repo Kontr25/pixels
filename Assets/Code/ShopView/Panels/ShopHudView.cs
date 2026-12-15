@@ -139,11 +139,13 @@ namespace Game.ShopView
             if (_moodVisibilitySwitcher != null)
                 _moodVisibilitySwitcher.Set(VisibilityState.Visible);
 
+            var ratio = moodMax > 0 ? Mathf.Clamp01((float)mood / moodMax) : 0f;
+
             if (_moodValueText != null)
-                _moodValueText.text = string.Format(CultureInfo.InvariantCulture, "{0}%", mood);
+                _moodValueText.text = string.Format(CultureInfo.InvariantCulture, "{0}%", Mathf.RoundToInt(ratio * 100f));
 
             if (_moodFillImage != null)
-                _moodFillImage.fillAmount = moodMax > 0 ? Mathf.Clamp01((float)mood / moodMax) : 0f;
+                _moodFillImage.fillAmount = ratio;
         }
 
         /// <summary>
@@ -161,7 +163,7 @@ namespace Game.ShopView
         private void RefreshBiomeName()
         {
             if (_biomeNameText != null)
-                _biomeNameText.text = ShopLocalization.Resolve(_currentBiomeNameKey);
+                _biomeNameText.text = TextDictionary.TranslateOrKey(_currentBiomeNameKey);
         }
 
         /// <summary>

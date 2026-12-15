@@ -142,6 +142,10 @@ namespace Game.Shop
                 return;
             }
 
+            if (refused && !Order.CanRefuse)
+                UnityEngine.Debug.LogWarning(
+                    $"Заказ '{Order.Id}': сценарий передал отказ, но в конфиге заказа запрещён отказ (CanRefuse = false). Отказ проигнорирован.");
+
             SelectedHypothesisIndex = -1;
             Phase = ServicePhase.HypothesisSelection;
             StateChanged?.Invoke();
@@ -228,12 +232,22 @@ namespace Game.Shop
         /// </summary>
         public void CompleteCraft(CraftOutcomeKind craftOutcome)
         {
-            if (Phase != ServicePhase.Crafting || craftOutcome == CraftOutcomeKind.Cancelled)
+            CompleteCraft(new CraftResult(craftOutcome));
+        }
+
+        /// <summary>
+        /// Принимает результат режима крафта вместе со списком фактически потраченных ингредиентов:
+        /// вычисляет награду при успехе или переводит в уход при провале.
+        /// Отмена крафта не формирует итог и оставляет решение контроллеру дня.
+        /// </summary>
+        public void CompleteCraft(CraftResult craftResult)
+        {
+            if (Phase != ServicePhase.Crafting || craftResult.Outcome == CraftOutcomeKind.Cancelled)
                 return;
 
-            if (craftOutcome == CraftOutcomeKind.Failed)
+            if (craftResult.Outcome == CraftOutcomeKind.Failed)
             {
-                EnterFailureReaction(ServiceResultKind.FailedCraft);
+                EnterFailureReaction(ServiceResultKind.FailedCraft, craftResult.ConsumedIngredients);
                 StateChanged?.Invoke();
                 return;
             }
@@ -252,8 +266,23 @@ namespace Game.Shop
                 ChosenProductOption.ReactionScene,
                 ChosenProductOption.ExtraDialogScene,
                 string.Empty,
-                string.Empty);
+                string.Empty,
+                ChosenProductOption.VariantId,
+                craftResult.ConsumedIngredients);
             Phase = ServicePhase.Reaction;
+            StateChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// Завершает этап выбора товара контролируемым провалом при ресурсном тупике:
+        /// применяет штраф провала и выбирает сцену или реплику недовольного ухода без списания ингредиентов.
+        /// </summary>
+        public void FailByNoResources()
+        {
+            if (Phase != ServicePhase.ProductSelection)
+                return;
+
+            EnterFailureReaction(ServiceResultKind.FailedNoResources, Array.Empty<RecipeIngredient>());
             StateChanged?.Invoke();
         }
 
@@ -280,13 +309,15 @@ namespace Game.Shop
             Mood = Math.Max(0, Mood - _campaignConfig.WrongChoiceMoodPenalty);
 
             if (Mood == 0)
-                EnterFailureReaction(ServiceResultKind.FailedMood);
+                EnterFailureReaction(ServiceResultKind.FailedMood, Array.Empty<RecipeIngredient>());
         }
 
         /// <summary>
         /// Формирует итог провала со случайной сценой или репликой ухода и переходит к фазе реакции.
         /// </summary>
-        private void EnterFailureReaction(ServiceResultKind failureKind)
+        private void EnterFailureReaction(
+            ServiceResultKind failureKind,
+            IReadOnlyList<RecipeIngredient> consumedIngredients)
         {
             var leaveScene = PickRandomNonEmpty(
                 Order.LeaveScenes,
@@ -306,7 +337,9 @@ namespace Game.Shop
                 string.Empty,
                 string.Empty,
                 leaveScene,
-                leaveTextKey);
+                leaveTextKey,
+                ChosenProductOption != null ? ChosenProductOption.VariantId : string.Empty,
+                consumedIngredients);
             Phase = ServicePhase.Reaction;
         }
 

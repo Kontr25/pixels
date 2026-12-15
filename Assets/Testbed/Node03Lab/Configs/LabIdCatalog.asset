@@ -1,0 +1,74 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa4f5e511aaf25f459cbbb88d51dd4fe, type: 3}
+  m_Name: LabIdCatalog
+  m_EditorClassIdentifier: Game.Ids::Game.Ids.IdCatalog
+  _categories:
+  - _name: Guests
+    _ids:
+    - lab_guest
+  - _name: Products
+    _ids:
+    - lab_pleasurer
+    - lab_oil
+  - _name: Orders
+    _ids:
+    - lab_order
+  - _name: Skins
+    _ids:
+    - lab_skin_1
+  - _name: Days
+    _ids:
+    - lab_day_1
+  - _name: Biomes
+    _ids:
+    - lab_biome_1
+  - _name: Scripted
+    _ids: []
+  - _name: Ingredients
+    _ids:
+    - lab_ing_plastic
+    - lab_ing_spikes
+    - lab_ing_lust_core
+    - lab_ing_secret
+  - _name: Variants
+    _ids:
+    - lab_pleasurer_classic
+    - lab_pleasurer_spiked
+  _bindings:
+  - _field: 0
+    _categories:
+    - Guests
+  - _field: 1
+    _categories:
+    - Products
+  - _field: 2
+    _categories:
+    - Orders
+  - _field: 3
+    _categories:
+    - Skins
+  - _field: 4
+    _categories:
+    - Days
+  - _field: 5
+    _categories:
+    - Biomes
+  - _field: 6
+    _categories:
+    - Scripted
+  - _field: 7
+    _categories:
+    - Ingredients
+  - _field: 8
+    _categories:
+    - Variants

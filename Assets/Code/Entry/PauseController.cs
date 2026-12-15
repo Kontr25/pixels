@@ -32,9 +32,9 @@ namespace Game.Entry
         /// </summary>
         public PauseController(GameHost host, PauseView view, EscapeListener escape)
         {
-            _host = host;
-            _view = view;
-            _escape = escape;
+            _host = host ?? throw new ArgumentNullException(nameof(host));
+            _view = view ?? throw new ArgumentNullException(nameof(view));
+            _escape = escape ?? throw new ArgumentNullException(nameof(escape));
             _host.StageChanged += OnStageChanged;
             _host.PauseChanged += OnPauseChanged;
             _view.ResumeClicked += Resume;
@@ -60,8 +60,7 @@ namespace Game.Entry
         /// </summary>
         private void OnStageChanged(GameStage stage)
         {
-            if (_escape != null)
-                _escape.enabled = stage != GameStage.Transition;
+            _escape.enabled = stage != GameStage.Transition;
         }
 
         /// <summary>

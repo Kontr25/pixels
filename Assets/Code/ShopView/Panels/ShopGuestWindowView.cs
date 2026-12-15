@@ -99,7 +99,7 @@ namespace Game.ShopView
         private void RefreshText()
         {
             if (_guestNameText != null)
-                _guestNameText.text = ShopLocalization.Resolve(_currentNameKey);
+                _guestNameText.text = TextDictionary.TranslateOrKey(_currentNameKey);
         }
 
         /// <summary>

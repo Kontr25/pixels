@@ -33,6 +33,11 @@ namespace Game.ShopView
         [SerializeField] private StateButton _failButton;
 
         /// <summary>
+        /// Кнопка открытия магазина ресурсов прямо из режима крафта.
+        /// </summary>
+        [SerializeField] private StateButton _resourceShopButton;
+
+        /// <summary>
         /// Ключ локализации названия текущего товара.
         /// </summary>
         private string _productNameKey = string.Empty;
@@ -53,6 +58,11 @@ namespace Game.ShopView
         public event Action FailClicked;
 
         /// <summary>
+        /// Игрок нажал кнопку открытия магазина ресурсов во время крафта.
+        /// </summary>
+        public event Action ResourceShopClicked;
+
+        /// <summary>
         /// Подписывается на кнопки заглушки крафта и смену языка.
         /// </summary>
         public void Prepare()
@@ -67,6 +77,9 @@ namespace Game.ShopView
 
             if (_failButton != null)
                 _failButton.Clicked += OnFailClicked;
+
+            if (_resourceShopButton != null)
+                _resourceShopButton.Clicked += OnResourceShopClicked;
 
             TextDictionary.LanguageChanged += RefreshText;
         }
@@ -86,6 +99,9 @@ namespace Game.ShopView
 
             if (_failButton != null)
                 _failButton.Clicked -= OnFailClicked;
+
+            if (_resourceShopButton != null)
+                _resourceShopButton.Clicked -= OnResourceShopClicked;
 
             TextDictionary.LanguageChanged -= RefreshText;
         }
@@ -109,7 +125,7 @@ namespace Game.ShopView
         private void RefreshText()
         {
             if (_productNameText != null)
-                _productNameText.text = ShopLocalization.Resolve(_productNameKey);
+                _productNameText.text = TextDictionary.TranslateOrKey(_productNameKey);
         }
 
         /// <summary>
@@ -126,6 +142,14 @@ namespace Game.ShopView
         private void OnFailClicked(StateButton button)
         {
             FailClicked?.Invoke();
+        }
+
+        /// <summary>
+        /// Сообщает о нажатии «Магазин ресурсов».
+        /// </summary>
+        private void OnResourceShopClicked(StateButton button)
+        {
+            ResourceShopClicked?.Invoke();
         }
 
         /// <summary>
