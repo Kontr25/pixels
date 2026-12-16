@@ -1,0 +1,37 @@
+{
+    "name": "Game.Node04.Tests",
+    "rootNamespace": "Game.Node04.Tests",
+    "references": [
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "Game.Ids",
+        "Game.Player",
+        "Game.Host",
+        "Game.Economy",
+        "Game.Modifiers",
+        "Game.Shop",
+        "Game.ShopView",
+        "Game.Entry",
+        "StarterKit.UI",
+        "StarterKit.Tooltips",
+        "StarterKit.Localization",
+        "Vortex.Tools.StateSwitcher",
+        "UnityEngine.UI",
+        "Unity.TextMeshPro"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -8,8 +8,8 @@ using Vortex.Tools.UI.StateSwitcher;
 namespace Game.ShopView
 {
     /// <summary>
-    /// Панель этапа 2 дедукции: до шести слотов товаров с иконками и подсказками рецепта,
-    /// кнопка открытия магазина ресурсов и кнопка отпуска гостя при ресурсном тупике.
+    /// Панель этапа 2 дедукции: до шести слотов товаров с иконками и подсказками рецепта
+    /// и кнопка отпуска гостя при ресурсном тупике.
     /// </summary>
     public sealed class ProductPanelView : MonoBehaviour
     {
@@ -17,11 +17,6 @@ namespace Game.ShopView
         /// Фиксированный набор слотов товаров панели.
         /// </summary>
         [SerializeField] private ProductSlotView[] _slots = Array.Empty<ProductSlotView>();
-
-        /// <summary>
-        /// Кнопка открытия всплывающей панели магазина ресурсов и обмена.
-        /// </summary>
-        [SerializeField] private StateButton _resourceShopButton;
 
         /// <summary>
         /// Кнопка «Отпустить гостя (не хватает ресурсов)» при ресурсном тупике.
@@ -43,11 +38,6 @@ namespace Game.ShopView
         /// Игрок нажал слот товара с указанным индексом.
         /// </summary>
         public event Action<int> SlotClicked;
-
-        /// <summary>
-        /// Игрок нажал кнопку открытия магазина ресурсов.
-        /// </summary>
-        public event Action ResourceShopClicked;
 
         /// <summary>
         /// Игрок нажал кнопку «Отпустить гостя (не хватает ресурсов)».
@@ -73,9 +63,6 @@ namespace Game.ShopView
                 _slots[index].Clicked += OnSlotClicked;
             }
 
-            if (_resourceShopButton != null)
-                _resourceShopButton.Clicked += OnResourceShopClicked;
-
             if (_releaseGuestButton != null)
                 _releaseGuestButton.Clicked += OnReleaseGuestClicked;
         }
@@ -98,9 +85,6 @@ namespace Game.ShopView
                 _slots[index].Clicked -= OnSlotClicked;
                 _slots[index].DisposeView();
             }
-
-            if (_resourceShopButton != null)
-                _resourceShopButton.Clicked -= OnResourceShopClicked;
 
             if (_releaseGuestButton != null)
                 _releaseGuestButton.Clicked -= OnReleaseGuestClicked;
@@ -167,14 +151,6 @@ namespace Game.ShopView
         private void OnSlotClicked(int index)
         {
             SlotClicked?.Invoke(index);
-        }
-
-        /// <summary>
-        /// Пробрасывает нажатие кнопки открытия магазина ресурсов.
-        /// </summary>
-        private void OnResourceShopClicked(StateButton button)
-        {
-            ResourceShopClicked?.Invoke();
         }
 
         /// <summary>

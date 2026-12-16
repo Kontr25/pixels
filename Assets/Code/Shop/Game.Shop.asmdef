@@ -3,7 +3,8 @@
     "rootNamespace": "Game.Shop",
     "references": [
         "Game.Ids",
-        "Game.Player"
+        "Game.Player",
+        "Game.Modifiers"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using Game.Modifiers;
 
 namespace Game.Shop
 {
@@ -59,12 +61,31 @@ namespace Game.Shop
         public int RetryPlacementIndex;
 
         /// <summary>
+        /// Отключён ли таймер обслуживания для этого визита.
+        /// </summary>
+        public bool DisableTimer;
+
+        /// <summary>
+        /// Дополнительные модификаторы этого визита.
+        /// </summary>
+        public List<ModifierEntry> VisitModifiers = new List<ModifierEntry>();
+
+        /// <summary>
         /// Создаёт плоский снимок из живого визита очереди дня.
         /// </summary>
         public static PlannedVisitSnapshot FromVisit(PlannedVisit visit)
         {
             if (visit == null)
                 throw new ArgumentNullException(nameof(visit));
+
+            var modifiers = new List<ModifierEntry>();
+
+            if (visit.VisitModifiers != null)
+            {
+                for (var index = 0; index < visit.VisitModifiers.Count; index++)
+                    if (visit.VisitModifiers[index] != null)
+                        modifiers.Add(visit.VisitModifiers[index].Clone());
+            }
 
             return new PlannedVisitSnapshot
             {
@@ -77,7 +98,9 @@ namespace Game.Shop
                 RetriesRemainingOnFail = visit.RetriesRemainingOnFail,
                 LastValidDayIndex = visit.LastValidDayIndex,
                 RetryPlacement = (int)visit.RetryPlacement,
-                RetryPlacementIndex = visit.RetryPlacementIndex
+                RetryPlacementIndex = visit.RetryPlacementIndex,
+                DisableTimer = visit.DisableTimer,
+                VisitModifiers = modifiers
             };
         }
     }

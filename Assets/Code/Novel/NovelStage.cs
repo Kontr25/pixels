@@ -58,9 +58,9 @@ namespace Game.Novel
 
         /// <summary>
         /// Прячет всех актёров движка — персонажей, фоны, окна текста, выбор — за их обычное время из настроек
-        /// движка и ждёт, пока они исчезнут. Уже спрятанные сценой остаются как были.
+        /// движка или мгновенно (при <paramref name="immediate"/>) и ждёт, пока они исчезнут.
         /// </summary>
-        public async Awaitable HideAllActors()
+        public async Awaitable HideAllActors(bool immediate = false)
         {
             var hidings = new List<Awaitable>();
 
@@ -70,7 +70,8 @@ namespace Game.Novel
                     continue;
 
                 var configuration = manager.ActorManagerConfiguration;
-                var tween = new Tween(configuration.DefaultDuration, configuration.DefaultEasing);
+                var duration = immediate ? 0f : configuration.DefaultDuration;
+                var tween = new Tween(duration, configuration.DefaultEasing);
 
                 using (manager.RentActors(out var actors))
                     foreach (var actor in actors)

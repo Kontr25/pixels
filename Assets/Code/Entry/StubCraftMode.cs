@@ -26,12 +26,21 @@ namespace Game.Entry
         private readonly EconomyConfig _economyConfig;
 
         /// <summary>
+        /// Генератор случайных чисел для броска вероятностной экономии ингредиента.
+        /// </summary>
+        private readonly System.Random _random;
+
+        /// <summary>
         /// Создаёт заглушку режима крафта поверх указанного экрана дня.
         /// </summary>
-        public StubCraftMode(ShopDayView view, EconomyConfig economyConfig = null)
+        public StubCraftMode(
+            ShopDayView view,
+            EconomyConfig economyConfig = null,
+            System.Random random = null)
         {
             _view = view != null ? view : throw new ArgumentNullException(nameof(view));
             _economyConfig = economyConfig;
+            _random = random ?? new System.Random();
         }
 
         /// <summary>
@@ -48,14 +57,14 @@ namespace Game.Entry
 
             void OnSucceed()
             {
-                var consumed = ComputeConsumedRecipe(request.Recipe);
+                var consumed = ComputeConsumedRecipe(request);
                 completion.TrySetResult(new CraftResult(CraftOutcomeKind.Succeeded, consumed));
             }
 
             void OnFail()
             {
                 var consumed = _economyConfig != null && _economyConfig.ConsumeRecipeOnCraftFailure
-                    ? ComputeConsumedRecipe(request.Recipe)
+                    ? ComputeConsumedRecipe(request)
                     : Array.Empty<RecipeIngredient>();
                 completion.TrySetResult(new CraftResult(CraftOutcomeKind.Failed, consumed));
             }
@@ -86,7 +95,8 @@ namespace Game.Entry
 
             _view.CraftSucceedClicked += OnSucceed;
             _view.CraftFailClicked += OnFail;
-            _view.CraftResourceShopClicked += OnResourceShopClicked;
+            _view.ResourceShopClicked += OnResourceShopClicked;
+            _view.SetResourceShopAvailable(request.OpenResourceShopAsync != null);
             _view.ShowCraftStub(request.ProductId, request.VariantId);
 
             try
@@ -99,17 +109,21 @@ namespace Game.Entry
             }
             finally
             {
+                _view.SetResourceShopAvailable(false);
                 _view.CraftSucceedClicked -= OnSucceed;
                 _view.CraftFailClicked -= OnFail;
-                _view.CraftResourceShopClicked -= OnResourceShopClicked;
+                _view.ResourceShopClicked -= OnResourceShopClicked;
             }
         }
 
         /// <summary>
-        /// Вычисляет фактический расход по рецепту через общую точку расчёта экономии ресурса (100% по умолчанию).
+        /// Вычисляет фактический расход по рецепту через общую точку расчёта экономии ресурса
+        /// с учётом множителя расхода и вероятностного шанса бесплатной экономии из <paramref name="request"/>.
         /// </summary>
-        private static IReadOnlyList<RecipeIngredient> ComputeConsumedRecipe(IReadOnlyList<RecipeIngredient> recipe)
+        private IReadOnlyList<RecipeIngredient> ComputeConsumedRecipe(CraftRequest request)
         {
+            var recipe = request.Recipe;
+
             if (recipe == null || recipe.Count == 0)
                 return Array.Empty<RecipeIngredient>();
 
@@ -123,7 +137,12 @@ namespace Game.Entry
                     amounts.Add(new IngredientAmount(line.IngredientId, line.Amount));
             }
 
-            var calculated = ResourceConsumptionCalculator.CalculateConsumption(amounts, 1f);
+            var calculated = ResourceConsumptionCalculator.CalculateConsumption(
+                amounts,
+                request.ResourceConsumptionMultiplier,
+                ResourceRoundingMode.RoundUp,
+                request.FreeIngredientChancePercent,
+                _random);
             var consumed = new List<RecipeIngredient>(calculated.Count);
 
             for (var index = 0; index < calculated.Count; index++)

@@ -62,6 +62,27 @@ namespace Game.ShopView
         [SerializeField] private Image _moodFillImage;
 
         /// <summary>
+        /// Переключатель дискретного состояния таймера обслуживания (скрыт, обычный, предупреждение).
+        /// </summary>
+        [StateSwitcher(typeof(ServiceTimerState))]
+        [SerializeField] private UIStateSwitcher _timerStateSwitcher;
+
+        /// <summary>
+        /// Числовое поле остатка времени таймера в целых секундах (с округлением вверх).
+        /// </summary>
+        [SerializeField] private TMP_Text _timerValueText;
+
+        /// <summary>
+        /// Опциональная полоса заполнения остатка времени таймера.
+        /// </summary>
+        [SerializeField] private Image _timerFillImage;
+
+        /// <summary>
+        /// Порог остатка времени в секундах, ниже или равно которому таймер переходит в состояние Warning.
+        /// </summary>
+        [SerializeField, Min(0f)] private float _timerWarningThresholdSeconds = 10f;
+
+        /// <summary>
         /// Текущий ключ локализации названия биома для обновления при смене языка.
         /// </summary>
         private string _currentBiomeNameKey = string.Empty;
@@ -70,6 +91,11 @@ namespace Game.ShopView
         /// Подписан ли HUD на смену языка словаря.
         /// </summary>
         private bool _prepared;
+
+        /// <summary>
+        /// Порог остатка времени в секундах для переключения таймера в состояние предупреждения.
+        /// </summary>
+        public float TimerWarningThresholdSeconds => _timerWarningThresholdSeconds;
 
         /// <summary>
         /// Подписывается на смену языка для обновления названия биома.
@@ -155,6 +181,41 @@ namespace Game.ShopView
         {
             if (_moodVisibilitySwitcher != null)
                 _moodVisibilitySwitcher.Set(VisibilityState.Hidden);
+        }
+
+        /// <summary>
+        /// Показывает блок таймера обслуживания, выбирает состояние Normal или Warning по порогу,
+        /// выводит целые секунды с округлением вверх и обновляет полосу заполнения.
+        /// </summary>
+        public void SetTimer(float remainingSeconds, float totalSeconds)
+        {
+            var clampedRemaining = !float.IsNaN(remainingSeconds) && !float.IsInfinity(remainingSeconds) && remainingSeconds > 0f
+                ? remainingSeconds
+                : 0f;
+            var ratio = !float.IsNaN(totalSeconds) && !float.IsInfinity(totalSeconds) && totalSeconds > 0f
+                ? Mathf.Clamp01(clampedRemaining / totalSeconds)
+                : 0f;
+            var state = clampedRemaining <= _timerWarningThresholdSeconds
+                ? ServiceTimerState.Warning
+                : ServiceTimerState.Normal;
+
+            if (_timerStateSwitcher != null)
+                _timerStateSwitcher.Set(state);
+
+            if (_timerValueText != null)
+                _timerValueText.text = Mathf.CeilToInt(clampedRemaining).ToString(CultureInfo.InvariantCulture);
+
+            if (_timerFillImage != null)
+                _timerFillImage.fillAmount = ratio;
+        }
+
+        /// <summary>
+        /// Скрывает блок таймера обслуживания.
+        /// </summary>
+        public void HideTimer()
+        {
+            if (_timerStateSwitcher != null)
+                _timerStateSwitcher.Set(ServiceTimerState.Hidden);
         }
 
         /// <summary>

@@ -53,9 +53,9 @@ namespace Game.ShopView
         [SerializeField] private StateButton _nextGuestButton;
 
         /// <summary>
-        /// Кнопка «Магазин ресурсов» на панели свободного времени (в пустом магазине).
+        /// Общая кнопка-компьютер открытия магазина ресурсов на прилавке магазина.
         /// </summary>
-        [SerializeField] private StateButton _freeTimeResourceShopButton;
+        [SerializeField] private StateButton _resourceShopButton;
 
         /// <summary>
         /// Панель-заглушка диалога с гостем.
@@ -143,9 +143,9 @@ namespace Game.ShopView
         public event Action NextGuestClicked;
 
         /// <summary>
-        /// Нажата кнопка «Магазин ресурсов» в пустом магазине.
+        /// Нажата общая кнопка-компьютер открытия магазина ресурсов.
         /// </summary>
-        public event Action FreeTimeResourceShopClicked;
+        public event Action ResourceShopClicked;
 
         /// <summary>
         /// Нажата кнопка «К гипотезам» на заглушке диалога.
@@ -173,11 +173,6 @@ namespace Game.ShopView
         public event Action<int> ProductSlotClicked;
 
         /// <summary>
-        /// Нажата кнопка «Магазин ресурсов» на панели выбора товара.
-        /// </summary>
-        public event Action ProductResourceShopClicked;
-
-        /// <summary>
         /// Нажата кнопка «Отпустить гостя (не хватает ресурсов)» на панели выбора товара.
         /// </summary>
         public event Action ReleaseGuestClicked;
@@ -193,11 +188,6 @@ namespace Game.ShopView
         public event Action CraftFailClicked;
 
         /// <summary>
-        /// Нажата кнопка «Магазин ресурсов» на заглушке крафта.
-        /// </summary>
-        public event Action CraftResourceShopClicked;
-
-        /// <summary>
         /// Нажата кнопка «Продолжить» на заглушке реакции или ухода.
         /// </summary>
         public event Action ReactionContinueClicked;
@@ -211,6 +201,12 @@ namespace Game.ShopView
         /// Нажата кнопка «В главное меню» на экране конца дня.
         /// </summary>
         public event Action ExitToMenuClicked;
+
+        /// <summary>
+        /// Кадровый шаг времени (в секундах) для внешнего управления таймером обслуживания.
+        /// Поднимается в Update только при наличии подписчиков.
+        /// </summary>
+        public event Action<float> FrameTicked;
 
         /// <summary>
         /// Всплывающая панель магазина ресурсов и обмена валют экрана дня.
@@ -263,8 +259,10 @@ namespace Game.ShopView
             if (_nextGuestButton != null)
                 _nextGuestButton.Clicked += OnNextGuestClicked;
 
-            if (_freeTimeResourceShopButton != null)
-                _freeTimeResourceShopButton.Clicked += OnFreeTimeResourceShopClicked;
+            if (_resourceShopButton != null)
+                _resourceShopButton.Clicked += OnResourceShopClicked;
+
+            SetResourceShopAvailable(false);
 
             if (_dialogStub != null)
             {
@@ -281,7 +279,6 @@ namespace Game.ShopView
             if (_productPanel != null)
             {
                 _productPanel.SlotClicked += OnProductSlotClicked;
-                _productPanel.ResourceShopClicked += OnProductResourceShopClicked;
                 _productPanel.ReleaseGuestClicked += OnReleaseGuestClicked;
             }
 
@@ -289,7 +286,6 @@ namespace Game.ShopView
             {
                 _craftStub.SucceedClicked += OnCraftSucceedClicked;
                 _craftStub.FailClicked += OnCraftFailClicked;
-                _craftStub.ResourceShopClicked += OnCraftResourceShopClicked;
             }
 
             if (_reactionStub != null)
@@ -318,8 +314,8 @@ namespace Game.ShopView
             if (_nextGuestButton != null)
                 _nextGuestButton.Clicked -= OnNextGuestClicked;
 
-            if (_freeTimeResourceShopButton != null)
-                _freeTimeResourceShopButton.Clicked -= OnFreeTimeResourceShopClicked;
+            if (_resourceShopButton != null)
+                _resourceShopButton.Clicked -= OnResourceShopClicked;
 
             if (_dialogStub != null)
             {
@@ -338,7 +334,6 @@ namespace Game.ShopView
             if (_productPanel != null)
             {
                 _productPanel.SlotClicked -= OnProductSlotClicked;
-                _productPanel.ResourceShopClicked -= OnProductResourceShopClicked;
                 _productPanel.ReleaseGuestClicked -= OnReleaseGuestClicked;
                 _productPanel.DisposeView();
             }
@@ -347,7 +342,6 @@ namespace Game.ShopView
             {
                 _craftStub.SucceedClicked -= OnCraftSucceedClicked;
                 _craftStub.FailClicked -= OnCraftFailClicked;
-                _craftStub.ResourceShopClicked -= OnCraftResourceShopClicked;
                 _craftStub.DisposeView();
             }
 
@@ -367,6 +361,15 @@ namespace Game.ShopView
             _resourceShopPanel?.DisposeView();
             _guestWindow?.DisposeView();
             _hud?.DisposeView();
+        }
+
+        /// <summary>
+        /// Включает или отключает доступность общей кнопки-компьютера магазина ресурсов.
+        /// </summary>
+        public void SetResourceShopAvailable(bool available)
+        {
+            if (_resourceShopButton != null)
+                _resourceShopButton.SetInteractable(available);
         }
 
         /// <summary>
@@ -431,6 +434,22 @@ namespace Game.ShopView
         public void HideMood()
         {
             _hud?.HideMood();
+        }
+
+        /// <summary>
+        /// Показывает и обновляет таймер обслуживания в HUD.
+        /// </summary>
+        public void SetTimer(float remainingSeconds, float totalSeconds)
+        {
+            _hud?.SetTimer(remainingSeconds, totalSeconds);
+        }
+
+        /// <summary>
+        /// Скрывает таймер обслуживания в HUD.
+        /// </summary>
+        public void HideTimer()
+        {
+            _hud?.HideTimer();
         }
 
         /// <summary>
@@ -569,9 +588,9 @@ namespace Game.ShopView
         private void OnNextGuestClicked(StateButton button) => NextGuestClicked?.Invoke();
 
         /// <summary>
-        /// Пробрасывает нажатие «Магазин ресурсов» в пустом магазине.
+        /// Пробрасывает нажатие общей кнопки-компьютера магазина ресурсов.
         /// </summary>
-        private void OnFreeTimeResourceShopClicked(StateButton button) => FreeTimeResourceShopClicked?.Invoke();
+        private void OnResourceShopClicked(StateButton button) => ResourceShopClicked?.Invoke();
 
         /// <summary>
         /// Пробрасывает нажатие «К гипотезам» заглушки диалога.
@@ -599,11 +618,6 @@ namespace Game.ShopView
         private void OnProductSlotClicked(int index) => ProductSlotClicked?.Invoke(index);
 
         /// <summary>
-        /// Пробрасывает нажатие «Магазин ресурсов» на панели выбора товара.
-        /// </summary>
-        private void OnProductResourceShopClicked() => ProductResourceShopClicked?.Invoke();
-
-        /// <summary>
         /// Пробрасывает нажатие «Отпустить гостя (не хватает ресурсов)» на панели выбора товара.
         /// </summary>
         private void OnReleaseGuestClicked() => ReleaseGuestClicked?.Invoke();
@@ -619,11 +633,6 @@ namespace Game.ShopView
         private void OnCraftFailClicked() => CraftFailClicked?.Invoke();
 
         /// <summary>
-        /// Пробрасывает нажатие «Магазин ресурсов» на заглушке крафта.
-        /// </summary>
-        private void OnCraftResourceShopClicked() => CraftResourceShopClicked?.Invoke();
-
-        /// <summary>
         /// Пробрасывает нажатие «Продолжить» на заглушке реакции.
         /// </summary>
         private void OnReactionContinueClicked() => ReactionContinueClicked?.Invoke();
@@ -637,6 +646,14 @@ namespace Game.ShopView
         /// Пробрасывает нажатие «В главное меню».
         /// </summary>
         private void OnExitToMenuClicked() => ExitToMenuClicked?.Invoke();
+
+        /// <summary>
+        /// Передаёт кадровый шаг времени подписчикам, только если они подключены.
+        /// </summary>
+        private void Update()
+        {
+            FrameTicked?.Invoke(Time.deltaTime);
+        }
 
         /// <summary>
         /// Гарантирует снятие всех подписок при уничтожении экрана.

@@ -8,6 +8,7 @@
         "Game.Player",
         "Game.Host",
         "Game.Economy",
+        "Game.Modifiers",
         "Game.Shop",
         "Game.ShopView",
         "Game.Entry",

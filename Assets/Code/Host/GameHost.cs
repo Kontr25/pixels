@@ -609,6 +609,25 @@ namespace Game.Host
         }
 
         /// <summary>
+        /// Прерывает активную сцену диалога в рабочем дне со скрытием актёров и интерфейса новеллы
+        /// без выхода в меню и без сброса переменных сценария.
+        /// </summary>
+        public async Awaitable InterruptSceneAsync()
+        {
+            if (Stage != GameStage.ShopDay)
+                return;
+
+            try
+            {
+                await _scenePlayer.StopAndHideAsync();
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+            }
+        }
+
+        /// <summary>
         /// Читает переменную сценария через проигрыватель сцен.
         /// </summary>
         public bool TryReadSceneVariable(string name, out SceneVariable variable)

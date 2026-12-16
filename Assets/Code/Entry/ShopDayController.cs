@@ -3,6 +3,7 @@ using System.Threading;
 using Game.Economy;
 using Game.Host;
 using Game.Ids;
+using Game.Modifiers;
 using Game.Player;
 using Game.Shop;
 using Game.ShopView;
@@ -116,6 +117,11 @@ namespace Game.Entry
         private readonly ResourceShopController _resourceShopController;
 
         /// <summary>
+        /// Единый реестр активных источников модификаторов параметров визита.
+        /// </summary>
+        private readonly VisitModifierRegistry _visitModifiers = new VisitModifierRegistry();
+
+        /// <summary>
         /// Контроллер обслуживания одного гостя.
         /// </summary>
         private readonly ServiceController _serviceController;
@@ -223,9 +229,9 @@ namespace Game.Entry
             _errorSaveClearFailedKey = errorSaveClearFailedKey ?? string.Empty;
             _loadView = loadView != null ? loadView : throw new ArgumentNullException(nameof(loadView));
             _unloadView = unloadView != null ? unloadView : throw new ArgumentNullException(nameof(unloadView));
-            _craftModeFactory = craftModeFactory ?? (view => new StubCraftMode(view, _economyConfig));
-
             var rng = random ?? new System.Random();
+            _craftModeFactory = craftModeFactory ?? (view => new StubCraftMode(view, _economyConfig, rng));
+
             _resourceShopController = new ResourceShopController(_host, _ingredientCatalog, _economyConfig);
             _serviceController = new ServiceController(
                 _host,
@@ -233,7 +239,8 @@ namespace Game.Entry
                 _economyConfig,
                 _ingredientLooks,
                 _resourceShopController,
-                rng);
+                rng,
+                _visitModifiers);
             _dayPreparer = new ShopCampaignDayPreparer(_host, _campaignConfig, _guestCatalog, rng);
 
             _host.NewGameRequested += OnNewGameRequested;
@@ -293,6 +300,11 @@ namespace Game.Entry
         /// Контроллер магазина ресурсов, обмена валют и программного API экономики.
         /// </summary>
         public ResourceShopController ResourceShop => _resourceShopController;
+
+        /// <summary>
+        /// Реестр источников модификаторов параметров визита (точка подключения внешности, статусов, сюжета и стендов).
+        /// </summary>
+        public VisitModifierRegistry VisitModifiers => _visitModifiers;
 
         /// <summary>
         /// Отменяет активный день и снимает все подписки с хозяина и экрана.
@@ -559,6 +571,7 @@ namespace Game.Entry
 
                 _view.ClearGuest();
                 _view.HideMood();
+                _view.HideTimer();
 
                 var mode = ResolveDayEndMode(biomeIndex, dayIndex);
                 var advanceRequested = await WaitDayEndChoiceAsync(mode, cancellationToken);
@@ -599,6 +612,7 @@ namespace Game.Entry
             {
                 _view.ClearGuest();
                 _view.HideMood();
+                _view.HideTimer();
 
                 if (!await WaitNextGuestAsync(context.BiomeIndex, context.DayIndex, cancellationToken))
                     return false;
@@ -610,7 +624,9 @@ namespace Game.Entry
                 var outcome = await _serviceController.RunVisitAsync(
                     visit,
                     _campaignConfig,
+                    context.Biome,
                     context.BiomeIndex,
+                    context.DayConfig.DayId,
                     context.DayIndex,
                     _view,
                     craftMode,
@@ -768,7 +784,8 @@ namespace Game.Entry
             void OnResourceShop() => _resourceShopController.Open(biomeIndex, dayIndex);
 
             view.NextGuestClicked += OnNext;
-            view.FreeTimeResourceShopClicked += OnResourceShop;
+            view.ResourceShopClicked += OnResourceShop;
+            view.SetResourceShopAvailable(true);
             view.ShowFreeTime();
 
             try
@@ -782,8 +799,9 @@ namespace Game.Entry
             finally
             {
                 _resourceShopController.Close();
+                view.SetResourceShopAvailable(false);
                 view.NextGuestClicked -= OnNext;
-                view.FreeTimeResourceShopClicked -= OnResourceShop;
+                view.ResourceShopClicked -= OnResourceShop;
             }
         }
 

@@ -126,7 +126,9 @@ namespace Game.Shop
                     item.RetriesRemainingOnFail,
                     item.LastValidDayIndex,
                     placement,
-                    item.RetryPlacementIndex));
+                    item.RetryPlacementIndex,
+                    item.DisableTimer,
+                    item.VisitModifiers));
             }
 
             remainingVisits = restored;
@@ -232,7 +234,9 @@ namespace Game.Shop
                         guest,
                         skinId,
                         order,
-                        postServiceInteractiveId: slot.PostServiceInteractiveId);
+                        postServiceInteractiveId: slot.PostServiceInteractiveId,
+                        disableTimer: slot.DisableTimer,
+                        visitModifiers: slot.VisitModifiers);
                     storyItems.Add(new PlacedVisitItem(visit, slot.Placement, slot.PlacementIndex));
                 }
                 else if (guest.ClientType == GuestClientType.Scripted)
@@ -250,7 +254,9 @@ namespace Game.Shop
                         retriesRemainingOnFail: slot.MaxRetries,
                         lastValidDayIndex: lastValidDay,
                         retryPlacement: slot.Placement,
-                        retryPlacementIndex: slot.PlacementIndex);
+                        retryPlacementIndex: slot.PlacementIndex,
+                        disableTimer: slot.DisableTimer,
+                        visitModifiers: slot.VisitModifiers);
                     scriptedItems.Add(new PlacedVisitItem(visit, slot.Placement, slot.PlacementIndex));
                 }
                 else
@@ -310,7 +316,9 @@ namespace Game.Shop
                     retriesRemainingOnFail: Math.Max(0, retry.RetriesRemaining - 1),
                     lastValidDayIndex: Math.Min(lastBiomeDay, retry.LastValidDayIndex),
                     retryPlacement: retry.Placement,
-                    retryPlacementIndex: retry.PlacementIndex);
+                    retryPlacementIndex: retry.PlacementIndex,
+                    disableTimer: retry.DisableTimer,
+                    visitModifiers: retry.VisitModifiers);
 
                 retryItems.Add(new PlacedVisitItem(visit, retry.Placement, retry.PlacementIndex));
             }
@@ -374,14 +382,18 @@ namespace Game.Shop
                     retriesRemainingOnFail: slot.MaxRetries,
                     lastValidDayIndex: lastValidDay,
                     retryPlacement: slot.Placement,
-                    retryPlacementIndex: slot.PlacementIndex);
+                    retryPlacementIndex: slot.PlacementIndex,
+                    disableTimer: slot.DisableTimer,
+                    visitModifiers: slot.VisitModifiers);
             }
 
             return new PlannedVisit(
                 guest,
                 skinId,
                 order,
-                postServiceInteractiveId: slot.PostServiceInteractiveId);
+                postServiceInteractiveId: slot.PostServiceInteractiveId,
+                disableTimer: slot.DisableTimer,
+                visitModifiers: slot.VisitModifiers);
         }
 
         /// <summary>

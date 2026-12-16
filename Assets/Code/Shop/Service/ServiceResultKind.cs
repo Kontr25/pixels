@@ -33,6 +33,11 @@ namespace Game.Shop
         /// <summary>
         /// Провал обслуживания из-за нехватки ингредиентов и валют на докупку (отпуск гостя при тупике).
         /// </summary>
-        FailedNoResources = 5
+        FailedNoResources = 5,
+
+        /// <summary>
+        /// Провал обслуживания из-за истечения таймера визита.
+        /// </summary>
+        FailedTimeout = 6
     }
 }

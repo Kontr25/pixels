@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Game.Modifiers;
 
 namespace Game.Shop
 {
@@ -10,9 +11,14 @@ namespace Game.Shop
     public sealed class ServiceSession
     {
         /// <summary>
-        /// Корневой конфиг кампании (параметры настроения, штрафа, множителя награды и запасных уходов).
+        /// Корневой конфиг кампании (множитель идеальной награды и запасные сцены/реплики ухода).
         /// </summary>
         private readonly CampaignConfig _campaignConfig;
+
+        /// <summary>
+        /// Зафиксированный снимок эффективных параметров текущего визита (настроение, штраф, награды, расход).
+        /// </summary>
+        private readonly VisitParameters _visitParameters;
 
         /// <summary>
         /// Генератор случайных чисел для выбора сцены или реплики ухода.
@@ -30,16 +36,30 @@ namespace Game.Shop
         private readonly HashSet<int> _rejectedProductIndices = new HashSet<int>();
 
         /// <summary>
-        /// Создаёт сессию обслуживания для указанного заказа, гостя и конфига кампании.
+        /// Создаёт сессию обслуживания с базовыми параметрами кампании без модификаторов.
         /// </summary>
         public ServiceSession(OrderAsset order, GuestAsset guest, CampaignConfig campaignConfig, Random random = null)
+            : this(order, guest, campaignConfig, null, random)
+        {
+        }
+
+        /// <summary>
+        /// Создаёт сессию обслуживания для указанного заказа, гостя, конфига кампании и снимка параметров визита.
+        /// </summary>
+        public ServiceSession(
+            OrderAsset order,
+            GuestAsset guest,
+            CampaignConfig campaignConfig,
+            VisitParameters visitParameters,
+            Random random = null)
         {
             Order = order != null ? order : throw new ArgumentNullException(nameof(order));
             Guest = guest != null ? guest : throw new ArgumentNullException(nameof(guest));
             _campaignConfig = campaignConfig != null ? campaignConfig : throw new ArgumentNullException(nameof(campaignConfig));
+            _visitParameters = visitParameters ?? VisitParameters.CreateDefault(_campaignConfig);
             _random = random ?? new Random();
-            MoodMax = _campaignConfig.MoodMax;
-            Mood = MoodMax;
+            MoodMax = _visitParameters.MoodMax;
+            Mood = _visitParameters.StartMood;
             Phase = ServicePhase.Dialog;
             SelectedHypothesisIndex = -1;
             ActiveProducts = Array.Empty<OrderProductOption>();
@@ -59,6 +79,11 @@ namespace Game.Shop
         /// Тип обслуживаемого гостя.
         /// </summary>
         public GuestAsset Guest { get; }
+
+        /// <summary>
+        /// Зафиксированные эффективные параметры этого визита.
+        /// </summary>
+        public VisitParameters Parameters => _visitParameters;
 
         /// <summary>
         /// Текущая фаза обслуживания.
@@ -255,8 +280,20 @@ namespace Game.Shop
             var isIdeal = ChosenHypothesis.Role == DeductionOptionRole.Priority
                 || ChosenProductOption.Role == DeductionOptionRole.Priority;
             var multiplier = isIdeal ? (double)_campaignConfig.PriorityRewardMultiplier : 1d;
-            var coins = (int)Math.Round(ChosenProductOption.CoinsReward * multiplier, MidpointRounding.AwayFromZero);
-            var lust = (int)Math.Round(ChosenProductOption.LustReward * multiplier, MidpointRounding.AwayFromZero);
+            var baseCoins = ChosenProductOption.CoinsReward * multiplier;
+            var baseLust = ChosenProductOption.LustReward * multiplier;
+            var coins = ModifierEvaluator.EvaluateRoundedInt(
+                baseCoins,
+                _visitParameters.CoinsPercentSum,
+                _visitParameters.CoinsFlatSum,
+                0,
+                int.MaxValue);
+            var lust = ModifierEvaluator.EvaluateRoundedInt(
+                baseLust,
+                _visitParameters.LustPercentSum,
+                _visitParameters.LustFlatSum,
+                0,
+                int.MaxValue);
 
             Outcome = new ServiceOutcome(
                 isIdeal ? ServiceResultKind.SuccessIdeal : ServiceResultKind.SuccessRegular,
@@ -287,6 +324,26 @@ namespace Game.Shop
         }
 
         /// <summary>
+        /// Завершает активную фазу обслуживания (диалог, выбор гипотезы, выбор товара или крафт) провалом по таймауту:
+        /// применяет штраф провала заказа и выбирает сцену или реплику ухода с пустым списком расхода ингредиентов (Inv-3, Inv-6).
+        /// На фазе реакции или в терминальной фазе игнорируется и возвращает ложь.
+        /// </summary>
+        public bool FailByTimeout()
+        {
+            var canTimeout = Phase == ServicePhase.Dialog
+                || Phase == ServicePhase.HypothesisSelection
+                || Phase == ServicePhase.ProductSelection
+                || Phase == ServicePhase.Crafting;
+
+            if (!canTimeout)
+                return false;
+
+            EnterFailureReaction(ServiceResultKind.FailedTimeout, Array.Empty<RecipeIngredient>());
+            StateChanged?.Invoke();
+            return true;
+        }
+
+        /// <summary>
         /// Завершает фазу реакции или ухода и переводит сессию в терминальное состояние.
         /// </summary>
         public void CompleteReaction()
@@ -302,11 +359,11 @@ namespace Game.Shop
         }
 
         /// <summary>
-        /// Снижает настроение за ошибку и при падении до нуля немедленно переводит обслуживание в уход.
+        /// Снижает настроение за ошибку на итоговый штраф визита и при падении до нуля немедленно переводит обслуживание в уход.
         /// </summary>
         private void ApplyWrongChoicePenalty()
         {
-            Mood = Math.Max(0, Mood - _campaignConfig.WrongChoiceMoodPenalty);
+            Mood = Math.Max(0, Mood - _visitParameters.WrongChoiceMoodPenalty);
 
             if (Mood == 0)
                 EnterFailureReaction(ServiceResultKind.FailedMood, Array.Empty<RecipeIngredient>());

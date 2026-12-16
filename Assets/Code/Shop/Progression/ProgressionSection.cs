@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Game.Modifiers;
 using Game.Player;
 using UnityEngine;
 
@@ -169,6 +170,7 @@ namespace Game.Shop
                 case ServiceResultKind.FailedMood:
                 case ServiceResultKind.FailedCraft:
                 case ServiceResultKind.FailedNoResources:
+                case ServiceResultKind.FailedTimeout:
                 default:
                     FailedCount++;
                     break;
@@ -384,7 +386,8 @@ namespace Game.Shop
             var failed = outcome.ResultKind == ServiceResultKind.Refused
                 || outcome.ResultKind == ServiceResultKind.FailedMood
                 || outcome.ResultKind == ServiceResultKind.FailedCraft
-                || outcome.ResultKind == ServiceResultKind.FailedNoResources;
+                || outcome.ResultKind == ServiceResultKind.FailedNoResources
+                || outcome.ResultKind == ServiceResultKind.FailedTimeout;
 
             if (!failed)
                 return;
@@ -409,7 +412,9 @@ namespace Game.Shop
                 PlacementIndex = visit.RetryPlacementIndex,
                 RetriesRemaining = visit.RetriesRemainingOnFail,
                 ScheduledDayIndex = nextDayIndex,
-                LastValidDayIndex = Math.Min(visit.LastValidDayIndex, biomeDaysCount - 1)
+                LastValidDayIndex = Math.Min(visit.LastValidDayIndex, biomeDaysCount - 1),
+                DisableTimer = visit.DisableTimer,
+                VisitModifiers = CloneModifiers(visit.VisitModifiers)
             });
         }
 
@@ -479,7 +484,9 @@ namespace Game.Shop
                     RetriesRemainingOnFail = Math.Max(0, item.RetriesRemainingOnFail),
                     LastValidDayIndex = item.LastValidDayIndex,
                     RetryPlacement = (int)ParsePlacement(item.RetryPlacement),
-                    RetryPlacementIndex = item.RetryPlacementIndex < 1 ? 1 : item.RetryPlacementIndex
+                    RetryPlacementIndex = item.RetryPlacementIndex < 1 ? 1 : item.RetryPlacementIndex,
+                    DisableTimer = item.DisableTimer,
+                    VisitModifiers = CloneModifiers(item.VisitModifiers)
                 });
             }
 
@@ -522,7 +529,9 @@ namespace Game.Shop
                     PlacementIndex = retry.PlacementIndex < 1 ? 1 : retry.PlacementIndex,
                     RetriesRemaining = retry.RetriesRemaining,
                     ScheduledDayIndex = Math.Max(0, retry.ScheduledDayIndex),
-                    LastValidDayIndex = Math.Max(0, retry.LastValidDayIndex)
+                    LastValidDayIndex = Math.Max(0, retry.LastValidDayIndex),
+                    DisableTimer = retry.DisableTimer,
+                    VisitModifiers = CloneModifiers(retry.VisitModifiers)
                 });
             }
         }
@@ -549,6 +558,23 @@ namespace Game.Shop
 
             Debug.LogWarning($"Раздел '{SectionKey}': неизвестная позиция очереди {rawPlacement}, взята Random.");
             return VisitQueuePlacement.Random;
+        }
+
+        /// <summary>
+        /// Копирует непустые записи модификаторов в новый список; при отсутствии записей возвращает пустой список.
+        /// </summary>
+        private static List<ModifierEntry> CloneModifiers(IReadOnlyList<ModifierEntry> source)
+        {
+            var result = new List<ModifierEntry>();
+
+            if (source == null)
+                return result;
+
+            for (var index = 0; index < source.Count; index++)
+                if (source[index] != null)
+                    result.Add(source[index].Clone());
+
+            return result;
         }
     }
 }

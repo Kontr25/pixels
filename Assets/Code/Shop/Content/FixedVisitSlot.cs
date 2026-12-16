@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using Game.Modifiers;
 using UnityEngine;
 
 namespace Game.Shop
@@ -66,6 +68,18 @@ namespace Game.Shop
         private string _postServiceInteractiveId;
 
         /// <summary>
+        /// Отключает таймер обслуживания для этого конкретного фиксированного визита.
+        /// </summary>
+        [SerializeField, Tooltip("Отключает таймер обслуживания для этого визита.")]
+        private bool _disableTimer;
+
+        /// <summary>
+        /// Необязательные модификаторы параметров этого фиксированного визита.
+        /// </summary>
+        [SerializeField, Tooltip("Необязательные модификаторы параметров этого визита.")]
+        private List<ModifierEntry> _visitModifiers = new List<ModifierEntry>();
+
+        /// <summary>
         /// Создаёт пустой слот для сериализации Unity.
         /// </summary>
         public FixedVisitSlot()
@@ -84,7 +98,9 @@ namespace Game.Shop
             string scriptedVisitId = "",
             int maxRetries = 0,
             int retryWindowDays = 0,
-            string postServiceInteractiveId = "")
+            string postServiceInteractiveId = "",
+            bool disableTimer = false,
+            IEnumerable<ModifierEntry> visitModifiers = null)
         {
             _guestId = guestId ?? string.Empty;
             _fixedOrder = fixedOrder;
@@ -95,6 +111,10 @@ namespace Game.Shop
             _maxRetries = maxRetries < 0 ? 0 : maxRetries;
             _retryWindowDays = retryWindowDays < 0 ? 0 : retryWindowDays;
             _postServiceInteractiveId = postServiceInteractiveId ?? string.Empty;
+            _disableTimer = disableTimer;
+            _visitModifiers = visitModifiers != null
+                ? new List<ModifierEntry>(visitModifiers)
+                : new List<ModifierEntry>();
         }
 
         /// <summary>
@@ -141,5 +161,15 @@ namespace Game.Shop
         /// Опциональный ключ дополнительного интерактива после обслуживания.
         /// </summary>
         public string PostServiceInteractiveId => _postServiceInteractiveId;
+
+        /// <summary>
+        /// Отключён ли таймер обслуживания для этого визита.
+        /// </summary>
+        public bool DisableTimer => _disableTimer;
+
+        /// <summary>
+        /// Необязательные модификаторы параметров этого фиксированного визита.
+        /// </summary>
+        public IReadOnlyList<ModifierEntry> VisitModifiers => _visitModifiers;
     }
 }

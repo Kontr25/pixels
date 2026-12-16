@@ -7,6 +7,7 @@
         "Game.Ids",
         "Game.Player",
         "Game.Host",
+        "Game.Modifiers",
         "Game.Shop",
         "Game.ShopView",
         "Game.Entry",

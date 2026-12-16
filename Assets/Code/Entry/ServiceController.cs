@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using Game.Economy;
 using Game.Host;
+using Game.Modifiers;
 using Game.Shop;
 using Game.ShopView;
 using StarterKit.Tooltips;
@@ -11,15 +12,15 @@ using UnityEngine;
 namespace Game.Entry
 {
     /// <summary>
-    /// Контроллер обслуживания одного гостя: связывает чистую модель <see cref="ServiceSession"/>
-    /// с экраном <see cref="ShopDayView"/>, проигрывателем сцен <see cref="GameHost"/>,
-    /// контроллером магазина ресурсов <see cref="ResourceShopController"/> и швом <see cref="ICraftMode"/>.
-    /// При отмене возвращает пустой итог без начисления наград, штрафов и списания рецепта.
+    /// Контроллер обслуживания одного гостя: собирает модификаторы визита, ведёт чистые модели
+    /// <see cref="ServiceSession"/> и <see cref="ServiceTimer"/>, связывает их с экраном <see cref="ShopDayView"/>,
+    /// проигрывателем сцен <see cref="GameHost"/>, магазином ресурсов и швом <see cref="ICraftMode"/>.
+    /// При отмене дня возвращает пустой итог без начисления наград, штрафов и списания рецепта.
     /// </summary>
     public sealed class ServiceController
     {
         /// <summary>
-        /// Хозяин игры для запуска сцен, чтения состояния и валют.
+        /// Хозяин игры для запуска и прерывания сцен, проверки паузы, чтения состояния и валют.
         /// </summary>
         private readonly GameHost _host;
 
@@ -49,6 +50,11 @@ namespace Game.Entry
         private readonly System.Random _random;
 
         /// <summary>
+        /// Реестр активных источников модификаторов параметров визита.
+        /// </summary>
+        private readonly VisitModifierRegistry _modifierRegistry;
+
+        /// <summary>
         /// Создаёт контроллер обслуживания.
         /// </summary>
         public ServiceController(
@@ -57,7 +63,8 @@ namespace Game.Entry
             EconomyConfig economyConfig,
             IngredientLookCatalog ingredientLooks,
             ResourceShopController resourceShopController,
-            System.Random random)
+            System.Random random,
+            VisitModifierRegistry modifierRegistry = null)
         {
             _host = host != null ? host : throw new ArgumentNullException(nameof(host));
             _ingredientCatalog = ingredientCatalog;
@@ -66,81 +73,205 @@ namespace Game.Entry
             _resourceShopController = resourceShopController
                 ?? throw new ArgumentNullException(nameof(resourceShopController));
             _random = random ?? new System.Random();
+            _modifierRegistry = modifierRegistry ?? new VisitModifierRegistry();
         }
 
         /// <summary>
-        /// Проводит один полный визит гостя и возвращает неизменяемый <see cref="ServiceOutcome"/>
-        /// или пусто, если визит был прерван (выход в главное меню).
+        /// Проводит один полный визит гостя с расчётом модификаторов и таймером обслуживания.
+        /// Возвращает неизменяемый <see cref="ServiceOutcome"/> или пусто, если визит прерван выходом в меню.
         /// </summary>
         public async Awaitable<ServiceOutcome> RunVisitAsync(
             PlannedVisit visit,
             CampaignConfig campaignConfig,
+            BiomeConfig biomeConfig,
             int biomeIndex,
+            string dayId,
             int dayIndex,
             ShopDayView view,
             ICraftMode craftMode,
-            CancellationToken cancellationToken)
+            CancellationToken exitToken)
         {
-            var session = new ServiceSession(visit.Order, visit.Guest, campaignConfig, _random);
+            if (exitToken.IsCancellationRequested)
+                return null;
 
-            void SyncMood()
+            var parameters = BuildVisitParameters(visit, campaignConfig, biomeConfig, biomeIndex, dayId, dayIndex);
+            var session = new ServiceSession(visit.Order, visit.Guest, campaignConfig, parameters, _random);
+            var timer = new ServiceTimer(
+                parameters.HasTimer,
+                parameters.ServiceTimeSeconds,
+                campaignConfig.MaxTimerTickDeltaSeconds);
+
+            using var timeoutCts = new CancellationTokenSource();
+            using var phaseCts = CancellationTokenSource.CreateLinkedTokenSource(exitToken, timeoutCts.Token);
+            var timeoutToken = timeoutCts.Token;
+            var phaseToken = phaseCts.Token;
+
+            void OnSessionStateChanged()
             {
-                if (!cancellationToken.IsCancellationRequested)
+                if (!exitToken.IsCancellationRequested)
                     view.SetMood(session.Mood, session.MoodMax);
+
+                if (!IsTimedPhase(session.Phase))
+                {
+                    timer.Stop();
+
+                    if (!exitToken.IsCancellationRequested)
+                        view.HideTimer();
+                }
             }
 
-            session.StateChanged += SyncMood;
+            void OnFrameTicked(float deltaSeconds)
+            {
+                if (exitToken.IsCancellationRequested
+                    || _host.IsPaused
+                    || !timer.IsRunning
+                    || !IsTimedPhase(session.Phase))
+                {
+                    return;
+                }
+
+                timer.Tick(deltaSeconds);
+
+                if (timer.IsRunning && !exitToken.IsCancellationRequested)
+                    view.SetTimer(timer.Remaining, timer.TotalDuration);
+            }
+
+            void OnTimerExpired()
+            {
+                timer.Stop();
+                _resourceShopController.Close();
+                TooltipController.HideAll();
+
+                if (!exitToken.IsCancellationRequested)
+                    view.HideTimer();
+
+                if (!session.FailByTimeout())
+                    return;
+
+                if (!timeoutCts.IsCancellationRequested)
+                    timeoutCts.Cancel();
+            }
+
+            session.StateChanged += OnSessionStateChanged;
+            timer.Expired += OnTimerExpired;
+            view.FrameTicked += OnFrameTicked;
             view.ShowGuest(visit.Guest.Id, visit.SkinId);
             view.SetMood(session.Mood, session.MoodMax);
 
+            if (timer.IsEnabled)
+            {
+                timer.Start();
+                view.SetTimer(timer.Remaining, timer.TotalDuration);
+            }
+            else
+            {
+                view.HideTimer();
+            }
+
             try
             {
-                if (!await RunDialogAsync(session, visit, campaignConfig, view, cancellationToken))
+                if (!await RunDialogAsync(session, visit, campaignConfig, view, exitToken, timeoutToken, phaseToken))
                     return null;
 
                 if (session.Phase == ServicePhase.Refused)
-                    return session.Outcome;
+                    return exitToken.IsCancellationRequested ? null : session.Outcome;
 
-                if (!await RunHypothesesAsync(session, view, cancellationToken))
-                    return null;
+                if (session.Phase == ServicePhase.HypothesisSelection)
+                {
+                    if (!await RunHypothesesAsync(session, view, exitToken, timeoutToken, phaseToken))
+                        return null;
+                }
 
                 if (session.Phase == ServicePhase.ProductSelection)
                 {
-                    if (!await RunProductsAsync(session, biomeIndex, dayIndex, view, cancellationToken))
+                    if (!await RunProductsAsync(session, parameters, biomeIndex, dayIndex, view, exitToken, timeoutToken, phaseToken))
                         return null;
                 }
 
                 if (session.Phase == ServicePhase.Crafting)
                 {
-                    if (!await RunCraftAsync(session, biomeIndex, dayIndex, craftMode, cancellationToken))
+                    if (!await RunCraftAsync(session, parameters, biomeIndex, dayIndex, craftMode, exitToken, timeoutToken, phaseToken))
                         return null;
                 }
 
                 if (session.Phase == ServicePhase.Reaction)
                 {
-                    if (!await RunReactionAsync(session, view, cancellationToken))
+                    timer.Stop();
+
+                    if (!exitToken.IsCancellationRequested)
+                        view.HideTimer();
+
+                    if (!await RunReactionAsync(session, view, exitToken))
                         return null;
                 }
 
-                return cancellationToken.IsCancellationRequested ? null : session.Outcome;
+                return exitToken.IsCancellationRequested ? null : session.Outcome;
             }
             finally
             {
-                session.StateChanged -= SyncMood;
+                timer.Stop();
+                view.FrameTicked -= OnFrameTicked;
+                timer.Expired -= OnTimerExpired;
+                session.StateChanged -= OnSessionStateChanged;
+
+                if (!exitToken.IsCancellationRequested)
+                    view.HideTimer();
+
                 _resourceShopController.Close();
                 TooltipController.HideAll();
             }
         }
 
         /// <summary>
-        /// Проводит фазу диалога: сбрасывает переменную отказа, играет сцену или показывает заглушку.
+        /// Собирает модификаторы из конфига визита и реестра источников и рассчитывает снимок параметров визита.
+        /// </summary>
+        private VisitParameters BuildVisitParameters(
+            PlannedVisit visit,
+            CampaignConfig campaignConfig,
+            BiomeConfig biomeConfig,
+            int biomeIndex,
+            string dayId,
+            int dayIndex)
+        {
+            var context = new VisitModifierContext(
+                biomeConfig != null ? biomeConfig.BiomeId : string.Empty,
+                biomeIndex,
+                dayId ?? string.Empty,
+                dayIndex,
+                visit.Guest.Id,
+                visit.SkinId,
+                visit.Order.Id,
+                visit.ScriptedVisitId);
+            var modifiers = new List<ModifierEntry>();
+            var configSource = new VisitConfigModifierSource(visit);
+            configSource.CollectModifiers(context, modifiers);
+            _modifierRegistry.CollectAll(context, modifiers);
+            return VisitParametersCalculator.Calculate(campaignConfig, biomeConfig, visit, modifiers);
+        }
+
+        /// <summary>
+        /// Проверяет, относится ли фаза обслуживания к активным фазам хода таймера.
+        /// </summary>
+        private static bool IsTimedPhase(ServicePhase phase)
+        {
+            return phase == ServicePhase.Dialog
+                || phase == ServicePhase.HypothesisSelection
+                || phase == ServicePhase.ProductSelection
+                || phase == ServicePhase.Crafting;
+        }
+
+        /// <summary>
+        /// Проводит фазу диалога: сбрасывает переменную отказа, играет сцену или показывает заглушку,
+        /// при таймауте прерывает активную сцену через <see cref="GameHost.InterruptSceneAsync"/> без сброса переменных.
         /// </summary>
         private async Awaitable<bool> RunDialogAsync(
             ServiceSession session,
             PlannedVisit visit,
             CampaignConfig campaignConfig,
             ShopDayView view,
-            CancellationToken cancellationToken)
+            CancellationToken exitToken,
+            CancellationToken timeoutToken,
+            CancellationToken phaseToken)
         {
             _host.WriteSceneVariable(new SceneVariable(
                 campaignConfig.RefuseVariableName,
@@ -150,10 +281,24 @@ namespace Game.Entry
             if (!string.IsNullOrWhiteSpace(visit.Order.DialogScene))
             {
                 view.HidePanels();
-                var completed = await _host.PlayScene(visit.Order.DialogScene);
+                Awaitable interruptAwaitable = null;
 
-                if (!completed || cancellationToken.IsCancellationRequested)
-                    return false;
+                using (timeoutToken.Register(() => interruptAwaitable = _host.InterruptSceneAsync()))
+                {
+                    var completed = await _host.PlayScene(visit.Order.DialogScene);
+
+                    if (interruptAwaitable != null)
+                        await interruptAwaitable;
+
+                    if (exitToken.IsCancellationRequested)
+                        return false;
+
+                    if (timeoutToken.IsCancellationRequested)
+                        return true;
+
+                    if (!completed)
+                        return false;
+                }
 
                 var refused = ReadRefuseFlag(campaignConfig.RefuseVariableName);
                 session.CompleteDialog(refused);
@@ -171,11 +316,17 @@ namespace Game.Entry
 
             try
             {
-                using (cancellationToken.Register(() => completion.TrySetResult(null)))
+                using (phaseToken.Register(() => completion.TrySetResult(null)))
                 {
                     var refusedChoice = await completion.Awaitable;
 
-                    if (!refusedChoice.HasValue || cancellationToken.IsCancellationRequested)
+                    if (exitToken.IsCancellationRequested)
+                        return false;
+
+                    if (timeoutToken.IsCancellationRequested)
+                        return true;
+
+                    if (!refusedChoice.HasValue)
                         return false;
 
                     session.CompleteDialog(refusedChoice.Value);
@@ -190,18 +341,20 @@ namespace Game.Entry
         }
 
         /// <summary>
-        /// Проводит этап 1 дедукции (выбор и подтверждение гипотезы) до перехода к товарам или ухода гостя.
+        /// Проводит этап 1 дедукции (выбор и подтверждение гипотезы) до перехода к товарам, ухода или таймаута.
         /// </summary>
         private async Awaitable<bool> RunHypothesesAsync(
             ServiceSession session,
             ShopDayView view,
-            CancellationToken cancellationToken)
+            CancellationToken exitToken,
+            CancellationToken timeoutToken,
+            CancellationToken phaseToken)
         {
             var phaseDone = new AwaitableCompletionSource<bool>();
 
             void Refresh()
             {
-                if (cancellationToken.IsCancellationRequested)
+                if (exitToken.IsCancellationRequested)
                     return;
 
                 if (session.Phase != ServicePhase.HypothesisSelection)
@@ -224,10 +377,17 @@ namespace Game.Entry
 
             try
             {
-                using (cancellationToken.Register(() => phaseDone.TrySetResult(false)))
+                using (phaseToken.Register(() => phaseDone.TrySetResult(false)))
                 {
                     var completed = await phaseDone.Awaitable;
-                    return completed && !cancellationToken.IsCancellationRequested;
+
+                    if (exitToken.IsCancellationRequested)
+                        return false;
+
+                    if (timeoutToken.IsCancellationRequested)
+                        return true;
+
+                    return completed;
                 }
             }
             finally
@@ -239,20 +399,25 @@ namespace Game.Entry
         }
 
         /// <summary>
-        /// Проводит этап 2 дедукции (выбор товара с проверкой ингредиентов, докупкой и защитой от тупика).
+        /// Проводит этап 2 дедукции (выбор товара с проверкой ингредиентов по детерминированному рецепту после
+        /// множителя расхода без вероятностной экономии, докупкой и защитой от тупика).
         /// </summary>
         private async Awaitable<bool> RunProductsAsync(
             ServiceSession session,
+            VisitParameters parameters,
             int biomeIndex,
             int dayIndex,
             ShopDayView view,
-            CancellationToken cancellationToken)
+            CancellationToken exitToken,
+            CancellationToken timeoutToken,
+            CancellationToken phaseToken)
         {
             var phaseDone = new AwaitableCompletionSource<bool>();
+            var consumptionMultiplier = parameters.ResourceConsumptionMultiplier;
 
             void Refresh()
             {
-                if (cancellationToken.IsCancellationRequested)
+                if (exitToken.IsCancellationRequested)
                     return;
 
                 if (session.Phase != ServicePhase.ProductSelection)
@@ -264,8 +429,8 @@ namespace Game.Entry
                 }
 
                 var inventory = ReadInventory();
-                var items = BuildProductViewData(session, inventory);
-                var isDeadlock = IsDeadlock(session, inventory, biomeIndex, dayIndex);
+                var items = BuildProductViewData(session, inventory, consumptionMultiplier);
+                var isDeadlock = IsDeadlock(session, inventory, biomeIndex, dayIndex, consumptionMultiplier);
                 view.ShowProducts(items, isDeadlock);
             }
 
@@ -283,7 +448,7 @@ namespace Game.Entry
                     return;
 
                 var option = session.ActiveProducts[index];
-                var effectiveAmounts = ExtractEffectiveRecipeAmounts(option);
+                var effectiveAmounts = ExtractEffectiveRecipeAmounts(option, consumptionMultiplier);
                 var inventory = ReadInventory();
 
                 if (!RecipeEconomyRules.HasIngredients(effectiveAmounts, inventory))
@@ -313,7 +478,7 @@ namespace Game.Entry
 
                 var inventory = ReadInventory();
 
-                if (!IsDeadlock(session, inventory, biomeIndex, dayIndex))
+                if (!IsDeadlock(session, inventory, biomeIndex, dayIndex, consumptionMultiplier))
                     return;
 
                 _resourceShopController.Close();
@@ -324,40 +489,53 @@ namespace Game.Entry
             _resourceShopController.InventoryOrCurrenciesChanged += Refresh;
             _host.CurrenciesChanged += OnCurrenciesChanged;
             view.ProductSlotClicked += OnSlotClicked;
-            view.ProductResourceShopClicked += OnResourceShopClicked;
+            view.ResourceShopClicked += OnResourceShopClicked;
             view.ReleaseGuestClicked += OnReleaseGuestClicked;
+            view.SetResourceShopAvailable(true);
             Refresh();
 
             try
             {
-                using (cancellationToken.Register(() => phaseDone.TrySetResult(false)))
+                using (phaseToken.Register(() => phaseDone.TrySetResult(false)))
                 {
                     var completed = await phaseDone.Awaitable;
-                    return completed && !cancellationToken.IsCancellationRequested;
+
+                    if (exitToken.IsCancellationRequested)
+                        return false;
+
+                    if (timeoutToken.IsCancellationRequested)
+                        return true;
+
+                    return completed;
                 }
             }
             finally
             {
                 _resourceShopController.Close();
                 TooltipController.HideAll();
+                view.SetResourceShopAvailable(false);
                 session.StateChanged -= Refresh;
                 _resourceShopController.InventoryOrCurrenciesChanged -= Refresh;
                 _host.CurrenciesChanged -= OnCurrenciesChanged;
                 view.ProductSlotClicked -= OnSlotClicked;
-                view.ProductResourceShopClicked -= OnResourceShopClicked;
+                view.ResourceShopClicked -= OnResourceShopClicked;
                 view.ReleaseGuestClicked -= OnReleaseGuestClicked;
             }
         }
 
         /// <summary>
-        /// Запускает режим изготовления товара через шов <see cref="ICraftMode"/> и передаёт результат в сессию.
+        /// Запускает режим изготовления товара через шов <see cref="ICraftMode"/> с передачей параметров расхода
+        /// и вероятностной экономии, разделяя отмену по выходу в меню и отмену по таймауту.
         /// </summary>
         private async Awaitable<bool> RunCraftAsync(
             ServiceSession session,
+            VisitParameters parameters,
             int biomeIndex,
             int dayIndex,
             ICraftMode craftMode,
-            CancellationToken cancellationToken)
+            CancellationToken exitToken,
+            CancellationToken timeoutToken,
+            CancellationToken phaseToken)
         {
             var option = session.ChosenProductOption;
             var effectiveRecipe = option.Product.GetEffectiveRecipe(option.VariantId);
@@ -365,12 +543,20 @@ namespace Game.Entry
                 option.Product.Id,
                 option.VariantId,
                 effectiveRecipe,
-                ct => _resourceShopController.OpenAndWaitClosedAsync(biomeIndex, dayIndex, ct));
+                ct => _resourceShopController.OpenAndWaitClosedAsync(biomeIndex, dayIndex, ct),
+                parameters.ResourceConsumptionMultiplier,
+                parameters.FreeIngredientChancePercent);
 
-            var result = await craftMode.Run(request, cancellationToken);
+            var result = await craftMode.Run(request, phaseToken);
             _resourceShopController.Close();
 
-            if (result.Outcome == CraftOutcomeKind.Cancelled || cancellationToken.IsCancellationRequested)
+            if (exitToken.IsCancellationRequested)
+                return false;
+
+            if (timeoutToken.IsCancellationRequested)
+                return true;
+
+            if (result.Outcome == CraftOutcomeKind.Cancelled)
                 return false;
 
             session.CompleteCraft(result);
@@ -383,7 +569,7 @@ namespace Game.Entry
         private async Awaitable<bool> RunReactionAsync(
             ServiceSession session,
             ShopDayView view,
-            CancellationToken cancellationToken)
+            CancellationToken exitToken)
         {
             var outcome = session.Outcome;
             var isSuccess = outcome.ResultKind == ServiceResultKind.SuccessRegular
@@ -395,7 +581,7 @@ namespace Game.Entry
                 {
                     view.HidePanels();
 
-                    if (!await _host.PlayScene(outcome.ReactionScene) || cancellationToken.IsCancellationRequested)
+                    if (!await _host.PlayScene(outcome.ReactionScene) || exitToken.IsCancellationRequested)
                         return false;
                 }
                 else
@@ -404,7 +590,7 @@ namespace Game.Entry
                         ? ReactionStubKind.SuccessIdeal
                         : ReactionStubKind.SuccessRegular;
 
-                    if (!await WaitReactionStubAsync(view, kind, string.Empty, cancellationToken))
+                    if (!await WaitReactionStubAsync(view, kind, string.Empty, exitToken))
                         return false;
                 }
 
@@ -412,7 +598,7 @@ namespace Game.Entry
                 {
                     view.HidePanels();
 
-                    if (!await _host.PlayScene(outcome.ExtraDialogScene) || cancellationToken.IsCancellationRequested)
+                    if (!await _host.PlayScene(outcome.ExtraDialogScene) || exitToken.IsCancellationRequested)
                         return false;
                 }
             }
@@ -420,16 +606,16 @@ namespace Game.Entry
             {
                 view.HidePanels();
 
-                if (!await _host.PlayScene(outcome.LeaveScene) || cancellationToken.IsCancellationRequested)
+                if (!await _host.PlayScene(outcome.LeaveScene) || exitToken.IsCancellationRequested)
                     return false;
             }
             else
             {
-                if (!await WaitReactionStubAsync(view, ReactionStubKind.Failure, outcome.LeaveTextKey, cancellationToken))
+                if (!await WaitReactionStubAsync(view, ReactionStubKind.Failure, outcome.LeaveTextKey, exitToken))
                     return false;
             }
 
-            if (cancellationToken.IsCancellationRequested)
+            if (exitToken.IsCancellationRequested)
                 return false;
 
             session.CompleteReaction();
@@ -488,13 +674,14 @@ namespace Game.Entry
         }
 
         /// <summary>
-        /// Проверяет ресурсный тупик для всех не отброшенных товаров на столе (Inv-7).
+        /// Проверяет ресурсный тупик для всех не отброшенных товаров на столе по детерминированному рецепту (Inv-7).
         /// </summary>
         private bool IsDeadlock(
             ServiceSession session,
             InventorySection inventory,
             int biomeIndex,
-            int dayIndex)
+            int dayIndex,
+            float consumptionMultiplier)
         {
             var options = session.ActiveProducts;
             var rejected = session.RejectedProductIndices;
@@ -505,7 +692,7 @@ namespace Game.Entry
                 if (ContainsIndex(rejected, index))
                     continue;
 
-                nonRejectedRecipes.Add(ExtractEffectiveRecipeAmounts(options[index]));
+                nonRejectedRecipes.Add(ExtractEffectiveRecipeAmounts(options[index], consumptionMultiplier));
             }
 
             return RecipeEconomyRules.IsNoResourcesDeadlock(
@@ -542,12 +729,13 @@ namespace Game.Entry
         }
 
         /// <summary>
-        /// Преобразует активные товары модели в данные отображения слотов с учётом нехватки ингредиентов (Inv-9)
-        /// и строк рецепта для всплывающей подсказки.
+        /// Преобразует активные товары модели в данные отображения слотов с учётом нехватки ингредиентов
+        /// и детерминированного множителя расхода (без вероятностной экономии, Inv-7).
         /// </summary>
         private List<ProductSlotViewData> BuildProductViewData(
             ServiceSession session,
-            InventorySection inventory)
+            InventorySection inventory,
+            float consumptionMultiplier)
         {
             var options = session.ActiveProducts;
             var items = new List<ProductSlotViewData>(options.Count);
@@ -556,7 +744,7 @@ namespace Game.Entry
             for (var index = 0; index < options.Count; index++)
             {
                 var option = options[index];
-                var effectiveAmounts = ExtractEffectiveRecipeAmounts(option);
+                var effectiveAmounts = ExtractEffectiveRecipeAmounts(option, consumptionMultiplier);
                 ProductSlotState state;
 
                 if (ContainsIndex(rejected, index))
@@ -599,22 +787,28 @@ namespace Game.Entry
         }
 
         /// <summary>
-        /// Переводит итоговый рецепт опции товара в формат пар экономики <see cref="IngredientAmount"/>.
+        /// Вычисляет детерминированный рецепт опции товара в формате экономики с учётом множителя расхода
+        /// и без вероятностной экономии (Inv-7).
         /// </summary>
-        private static List<IngredientAmount> ExtractEffectiveRecipeAmounts(OrderProductOption option)
+        private static List<IngredientAmount> ExtractEffectiveRecipeAmounts(
+            OrderProductOption option,
+            float consumptionMultiplier)
         {
             var recipe = option.Product.GetEffectiveRecipe(option.VariantId);
-            var amounts = new List<IngredientAmount>(recipe.Count);
+            var baseAmounts = new List<IngredientAmount>(recipe.Count);
 
             for (var index = 0; index < recipe.Count; index++)
             {
                 var line = recipe[index];
 
                 if (line != null && !string.IsNullOrWhiteSpace(line.IngredientId) && line.Amount > 0)
-                    amounts.Add(new IngredientAmount(line.IngredientId, line.Amount));
+                    baseAmounts.Add(new IngredientAmount(line.IngredientId, line.Amount));
             }
 
-            return amounts;
+            return ResourceConsumptionCalculator.CalculateConsumption(
+                baseAmounts,
+                consumptionMultiplier,
+                ResourceRoundingMode.RoundUp);
         }
 
         /// <summary>

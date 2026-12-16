@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using Game.Modifiers;
 
 namespace Game.Shop
 {
@@ -21,7 +23,9 @@ namespace Game.Shop
             int retriesRemainingOnFail = 0,
             int lastValidDayIndex = -1,
             VisitQueuePlacement retryPlacement = VisitQueuePlacement.Random,
-            int retryPlacementIndex = 1)
+            int retryPlacementIndex = 1,
+            bool disableTimer = false,
+            IEnumerable<ModifierEntry> visitModifiers = null)
         {
             Guest = guest != null ? guest : throw new ArgumentNullException(nameof(guest));
             SkinId = !string.IsNullOrWhiteSpace(skinId)
@@ -35,6 +39,8 @@ namespace Game.Shop
             LastValidDayIndex = lastValidDayIndex;
             RetryPlacement = retryPlacement;
             RetryPlacementIndex = retryPlacementIndex < 1 ? 1 : retryPlacementIndex;
+            DisableTimer = disableTimer;
+            VisitModifiers = CopyModifiers(visitModifiers);
         }
 
         /// <summary>
@@ -86,5 +92,32 @@ namespace Game.Shop
         /// Желаемая 1-based позиция в очереди при переносе на следующий день.
         /// </summary>
         public int RetryPlacementIndex { get; }
+
+        /// <summary>
+        /// Отключён ли таймер обслуживания для этого конкретного визита.
+        /// </summary>
+        public bool DisableTimer { get; }
+
+        /// <summary>
+        /// Неизменяемый список дополнительных модификаторов этого визита.
+        /// </summary>
+        public IReadOnlyList<ModifierEntry> VisitModifiers { get; }
+
+        /// <summary>
+        /// Создаёт независимую копию непустых записей модификаторов.
+        /// </summary>
+        private static IReadOnlyList<ModifierEntry> CopyModifiers(IEnumerable<ModifierEntry> source)
+        {
+            if (source == null)
+                return Array.Empty<ModifierEntry>();
+
+            var list = new List<ModifierEntry>();
+
+            foreach (var entry in source)
+                if (entry != null)
+                    list.Add(entry.Clone());
+
+            return list.Count == 0 ? (IReadOnlyList<ModifierEntry>)Array.Empty<ModifierEntry>() : list;
+        }
     }
 }

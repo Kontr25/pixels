@@ -67,6 +67,11 @@ namespace Game.Novel
         private AwaitableCompletionSource _unheld;
 
         /// <summary>
+        /// Ожидание выполняющегося сейчас прерывания сцены со скрытием актёров.
+        /// </summary>
+        private AwaitableCompletionSource _interrupting;
+
+        /// <summary>
         /// Скорость времени игры перед началом сцены.
         /// </summary>
         private float _timeScaleBeforeScene = 1f;
@@ -173,6 +178,50 @@ namespace Game.Novel
 
             _player.MainTrack.Stop();
             Finish(false);
+        }
+
+        /// <summary>
+        /// Немедленно прерывает идущую сцену, отключает ввод, пропуск, автопоказ и откат,
+        /// прячет всех актёров и интерфейс диалога без сброса переменных сценария и завершает ожидание сцены ложью.
+        /// </summary>
+        public async Awaitable StopAndHideAsync()
+        {
+            if (_interrupting != null)
+            {
+                await _interrupting.Awaitable;
+                return;
+            }
+
+            if (_scene == null)
+                return;
+
+            var scene = _scene;
+            var interrupting = new AwaitableCompletionSource();
+            _interrupting = interrupting;
+            _ending = true;
+            _player.OnStop -= OnStop;
+            _player.MainTrack.Stop();
+            _player.SetSkip(false);
+            _player.SetAutoPlay(false);
+            SetListening(false);
+            _state.PurgeRollbackData();
+            ReleaseUnholdWaiter();
+            Time.timeScale = _timeScaleBeforeScene;
+
+            try
+            {
+                await _stage.HideAllActors(immediate: true);
+            }
+            finally
+            {
+                if (scene == _scene)
+                    Finish(false);
+
+                if (_interrupting == interrupting)
+                    _interrupting = null;
+
+                interrupting.TrySetResult();
+            }
         }
 
         /// <summary>
@@ -311,7 +360,7 @@ namespace Game.Novel
             _state.PurgeRollbackData();
             SetListening(false);
             Time.timeScale = _timeScaleBeforeScene;
-            scene.SetResult(completed);
+            scene.TrySetResult(completed);
         }
 
         /// <summary>

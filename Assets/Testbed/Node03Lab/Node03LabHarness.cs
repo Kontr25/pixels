@@ -367,6 +367,16 @@ namespace Game.Testbed.Node03Lab
             }
 
             /// <summary>
+            /// Мгновенно завершает прерывание сцены без очистки переменных.
+            /// </summary>
+            public Awaitable StopAndHideAsync()
+            {
+                var source = new AwaitableCompletionSource();
+                source.SetResult();
+                return source.Awaitable;
+            }
+
+            /// <summary>
             /// Очищает переменные сценария.
             /// </summary>
             public Awaitable Reset()

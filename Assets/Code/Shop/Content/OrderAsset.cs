@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Game.Modifiers;
 using UnityEngine;
 
 namespace Game.Shop
@@ -70,6 +71,12 @@ namespace Game.Shop
         private List<OrderProductOption> _defaultProducts = new List<OrderProductOption>();
 
         /// <summary>
+        /// Необязательные модификаторы параметров визита, заданные на уровне этого заказа.
+        /// </summary>
+        [SerializeField, Tooltip("Необязательные модификаторы параметров визита для этого заказа.")]
+        private List<ModifierEntry> _visitModifiers = new List<ModifierEntry>();
+
+        /// <summary>
         /// Уникальный идентификатор заказа.
         /// </summary>
         public string Id => _id;
@@ -120,6 +127,11 @@ namespace Game.Shop
         public IReadOnlyList<OrderProductOption> DefaultProducts => _defaultProducts;
 
         /// <summary>
+        /// Необязательные модификаторы параметров визита, заданные на уровне этого заказа.
+        /// </summary>
+        public IReadOnlyList<ModifierEntry> VisitModifiers => _visitModifiers;
+
+        /// <summary>
         /// Возвращает действующий список товаров для указанной гипотезы: свой список гипотезы, если он не пуст,
         /// иначе общий список товаров заказа.
         /// </summary>
@@ -144,7 +156,8 @@ namespace Game.Shop
             int failLustPenalty,
             IEnumerable<string> leaveScenes,
             IEnumerable<OrderHypothesis> hypotheses,
-            IEnumerable<OrderProductOption> defaultProducts)
+            IEnumerable<OrderProductOption> defaultProducts,
+            IEnumerable<ModifierEntry> visitModifiers = null)
         {
             _id = id;
             _dialogScene = dialogScene ?? string.Empty;
@@ -158,6 +171,9 @@ namespace Game.Shop
             _defaultProducts = defaultProducts != null
                 ? new List<OrderProductOption>(defaultProducts)
                 : new List<OrderProductOption>();
+            _visitModifiers = visitModifiers != null
+                ? new List<ModifierEntry>(visitModifiers)
+                : new List<ModifierEntry>();
         }
     }
 }

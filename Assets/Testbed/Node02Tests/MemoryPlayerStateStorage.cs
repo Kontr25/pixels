@@ -235,6 +235,16 @@ namespace Game.Node02.Tests
         }
 
         /// <summary>
+        /// Мгновенно завершает прерывание для заглушки без очистки переменных.
+        /// </summary>
+        public Awaitable StopAndHideAsync()
+        {
+            var source = new AwaitableCompletionSource();
+            source.SetResult();
+            return source.Awaitable;
+        }
+
+        /// <summary>
         /// Ничего не делает для заглушки.
         /// </summary>
         public void Hold(bool hold)

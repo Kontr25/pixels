@@ -29,6 +29,12 @@ namespace Game.Shop
         private List<ShopDayConfig> _days = new List<ShopDayConfig>();
 
         /// <summary>
+        /// Базовое время обслуживания одного гостя в биоме (в секундах; 0 — без таймера).
+        /// </summary>
+        [SerializeField, Min(0f), Tooltip("Базовое время обслуживания гостя в секундах (0 — без таймера).")]
+        private float _serviceTimeSeconds;
+
+        /// <summary>
         /// Уникальный идентификатор биома.
         /// </summary>
         public string BiomeId => _biomeId;
@@ -44,16 +50,23 @@ namespace Game.Shop
         public IReadOnlyList<ShopDayConfig> Days => _days;
 
         /// <summary>
+        /// Базовое время обслуживания одного гостя в биоме в секундах (0 — без таймера).
+        /// </summary>
+        public float ServiceTimeSeconds => _serviceTimeSeconds;
+
+        /// <summary>
         /// Заполняет поля биома программно (используется при сборке контента и в автопроверках).
         /// </summary>
         public void Configure(
             string biomeId,
             IEnumerable<string> regularGuestIds,
-            IEnumerable<ShopDayConfig> days)
+            IEnumerable<ShopDayConfig> days,
+            float serviceTimeSeconds = 0f)
         {
             _biomeId = biomeId ?? string.Empty;
             _regularGuestIds = regularGuestIds != null ? new List<string>(regularGuestIds) : new List<string>();
             _days = days != null ? new List<ShopDayConfig>(days) : new List<ShopDayConfig>();
+            _serviceTimeSeconds = serviceTimeSeconds < 0f ? 0f : serviceTimeSeconds;
         }
     }
 }

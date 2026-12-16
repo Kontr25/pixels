@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Game.Ids;
+using Game.Modifiers;
 
 namespace Game.Shop
 {
@@ -165,6 +166,16 @@ namespace Game.Shop
                 || campaignConfig.PriorityRewardMultiplier < 1f)
                 state.Problems.Add($"CampaignConfig '{campaignConfig.name}': PriorityRewardMultiplier должен быть не меньше 1.");
 
+            if (float.IsNaN(campaignConfig.MinServiceTimeSeconds)
+                || float.IsInfinity(campaignConfig.MinServiceTimeSeconds)
+                || campaignConfig.MinServiceTimeSeconds < 1f)
+                state.Problems.Add($"CampaignConfig '{campaignConfig.name}': MinServiceTimeSeconds должен быть конечным числом не меньше 1.");
+
+            if (float.IsNaN(campaignConfig.MaxTimerTickDeltaSeconds)
+                || float.IsInfinity(campaignConfig.MaxTimerTickDeltaSeconds)
+                || campaignConfig.MaxTimerTickDeltaSeconds <= 0f)
+                state.Problems.Add($"CampaignConfig '{campaignConfig.name}': MaxTimerTickDeltaSeconds должен быть конечным числом больше 0.");
+
             var biomes = campaignConfig.Biomes;
 
             if (biomes == null || biomes.Count == 0)
@@ -207,6 +218,13 @@ namespace Game.Shop
 
                 state.IdCheck?.Check(IdFieldKind.Biome, biome.BiomeId, $"BiomeConfig '{biome.name}'._biomeId");
                 state.BiomeIds.Add(biome.BiomeId);
+            }
+
+            if (float.IsNaN(biome.ServiceTimeSeconds)
+                || float.IsInfinity(biome.ServiceTimeSeconds)
+                || biome.ServiceTimeSeconds < 0f)
+            {
+                state.Problems.Add($"BiomeConfig '{biome.name}': ServiceTimeSeconds должен быть конечным числом не меньше 0.");
             }
 
             var days = biome.Days;
@@ -360,6 +378,8 @@ namespace Game.Shop
 
             if (slot.Placement == VisitQueuePlacement.AtIndex && slot.PlacementIndex < 1)
                 state.Problems.Add($"{context}: PlacementIndex должен быть не меньше 1.");
+
+            ValidateModifiers(slot.VisitModifiers, $"{context}.VisitModifiers", state);
 
             if (string.IsNullOrWhiteSpace(slot.GuestId))
             {
@@ -581,6 +601,46 @@ namespace Game.Shop
 
             if (hypotheses.Count > 0 && !hasValidHypothesis)
                 state.Problems.Add($"OrderAsset '{order.name}': нет ни одной допустимой или приоритетной гипотезы.");
+
+            ValidateModifiers(order.VisitModifiers, $"OrderAsset '{order.name}'.VisitModifiers", state);
+        }
+
+        /// <summary>
+        /// Проверяет список модификаторов конфига на пустые записи, корректные перечисления, конечные числа
+        /// и запрет операции Percent для цели FreeIngredientChance.
+        /// </summary>
+        private static void ValidateModifiers(
+            IReadOnlyList<ModifierEntry> modifiers,
+            string context,
+            ValidationState state)
+        {
+            if (modifiers == null || modifiers.Count == 0)
+                return;
+
+            for (var index = 0; index < modifiers.Count; index++)
+            {
+                var entry = modifiers[index];
+                var entryContext = $"{context}[{index}]";
+
+                if (entry == null)
+                {
+                    state.Problems.Add($"{entryContext}: запись модификатора не задана.");
+                    continue;
+                }
+
+                if (!Enum.IsDefined(typeof(ModifierTarget), entry.Target))
+                    state.Problems.Add($"{entryContext}: недопустимая цель модификатора ({entry.Target}).");
+
+                if (!Enum.IsDefined(typeof(ModifierOperation), entry.Operation))
+                    state.Problems.Add($"{entryContext}: недопустимая операция модификатора ({entry.Operation}).");
+
+                if (float.IsNaN(entry.Value) || float.IsInfinity(entry.Value))
+                    state.Problems.Add($"{entryContext}: значение модификатора должно быть конечным числом.");
+
+                if (entry.Target == ModifierTarget.FreeIngredientChance && entry.Operation == ModifierOperation.Percent)
+                    state.Problems.Add(
+                        $"{entryContext}: для цели FreeIngredientChance запрещена операция Percent (задавайте шанс экономии плоскими процентными пунктами Flat).");
+            }
         }
 
         /// <summary>

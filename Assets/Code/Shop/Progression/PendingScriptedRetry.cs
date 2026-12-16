@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using Game.Modifiers;
 
 namespace Game.Shop
 {
@@ -62,5 +64,15 @@ namespace Game.Shop
         /// Последний допустимый 0-based индекс дня в биоме для этого переноса.
         /// </summary>
         public int LastValidDayIndex;
+
+        /// <summary>
+        /// Отключён ли таймер обслуживания для перенесённого визита.
+        /// </summary>
+        public bool DisableTimer;
+
+        /// <summary>
+        /// Сохранённые модификаторы перенесённого заскриптованного визита.
+        /// </summary>
+        public List<ModifierEntry> VisitModifiers = new List<ModifierEntry>();
     }
 }
