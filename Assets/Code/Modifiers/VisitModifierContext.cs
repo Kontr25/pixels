@@ -17,7 +17,9 @@ namespace Game.Modifiers
             string guestId,
             string skinId,
             string orderId,
-            string scriptedVisitId = "")
+            string scriptedVisitId = "",
+            string horneySkinId = "",
+            string horneyOutfitId = "")
         {
             BiomeId = biomeId ?? string.Empty;
             BiomeIndex = biomeIndex;
@@ -27,6 +29,8 @@ namespace Game.Modifiers
             SkinId = skinId ?? string.Empty;
             OrderId = orderId ?? string.Empty;
             ScriptedVisitId = scriptedVisitId ?? string.Empty;
+            HorneySkinId = horneySkinId ?? string.Empty;
+            HorneyOutfitId = horneyOutfitId ?? string.Empty;
         }
 
         /// <summary>
@@ -68,5 +72,15 @@ namespace Game.Modifiers
         /// Идентификатор заскриптованного визита или пустая строка.
         /// </summary>
         public string ScriptedVisitId { get; }
+
+        /// <summary>
+        /// Идентификатор надетого скина Хорни в момент визита или пустая строка.
+        /// </summary>
+        public string HorneySkinId { get; }
+
+        /// <summary>
+        /// Идентификатор надетого аутфита Хорни в момент визита или пустая строка для базового вида.
+        /// </summary>
+        public string HorneyOutfitId { get; }
     }
 }

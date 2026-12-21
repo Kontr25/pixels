@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using Game.Appearance;
 using Game.Economy;
 using Game.Host;
 using Game.Ids;
@@ -52,6 +53,11 @@ namespace Game.Entry
         private readonly EconomyConfig _economyConfig;
 
         /// <summary>
+        /// Каталог скинов и аутфитов Хорни в правилах.
+        /// </summary>
+        private readonly HorneyAppearanceCatalog _appearanceCatalog;
+
+        /// <summary>
         /// Каталог внешнего вида биомов.
         /// </summary>
         private readonly BiomeLookCatalog _biomeLooks;
@@ -75,6 +81,16 @@ namespace Game.Entry
         /// Каталог внешности и подсказок ингредиентов.
         /// </summary>
         private readonly IngredientLookCatalog _ingredientLooks;
+
+        /// <summary>
+        /// Каталог внешнего вида и подсказок скинов Хорни.
+        /// </summary>
+        private readonly HorneySkinLookCatalog _horneySkinLooks;
+
+        /// <summary>
+        /// Каталог внешнего вида и подсказок аутфитов Хорни.
+        /// </summary>
+        private readonly HorneyOutfitLookCatalog _horneyOutfitLooks;
 
         /// <summary>
         /// Опциональное окно сообщения об ошибке.
@@ -117,6 +133,16 @@ namespace Game.Entry
         private readonly ResourceShopController _resourceShopController;
 
         /// <summary>
+        /// Контроллер гардероба и прокачки внешности Хорни (пусто при создании через совместимый конструктор без внешности).
+        /// </summary>
+        private readonly WardrobeController _wardrobeController;
+
+        /// <summary>
+        /// Включена ли проверка и работа подсистемы внешности Хорни.
+        /// </summary>
+        private readonly bool _appearanceEnabled;
+
+        /// <summary>
         /// Единый реестр активных источников модификаторов параметров визита.
         /// </summary>
         private readonly VisitModifierRegistry _visitModifiers = new VisitModifierRegistry();
@@ -156,11 +182,14 @@ namespace Game.Entry
             CampaignConfig campaignConfig,
             IngredientCatalog ingredientCatalog,
             EconomyConfig economyConfig,
+            HorneyAppearanceCatalog appearanceCatalog,
             BiomeLookCatalog biomeLooks,
             GuestLookCatalog guestLooks,
             ProductLookCatalog productLooks,
             ProductVariantLookCatalog variantLooks,
             IngredientLookCatalog ingredientLooks,
+            HorneySkinLookCatalog horneySkinLooks,
+            HorneyOutfitLookCatalog horneyOutfitLooks,
             string shopDaySceneName,
             ErrorDialog errorDialog = null,
             string errorSaveUnreadableKey = null,
@@ -173,11 +202,14 @@ namespace Game.Entry
                 campaignConfig,
                 ingredientCatalog,
                 economyConfig,
+                appearanceCatalog,
                 biomeLooks,
                 guestLooks,
                 productLooks,
                 variantLooks,
                 ingredientLooks,
+                horneySkinLooks,
+                horneyOutfitLooks,
                 new ShopSceneLoader(shopDaySceneName),
                 null,
                 null,
@@ -189,7 +221,7 @@ namespace Game.Entry
         }
 
         /// <summary>
-        /// Создаёт контроллер кампании с настраиваемыми загрузчиком экрана и фабрикой крафта (для автопроверок).
+        /// Создаёт контроллер кампании без подсистемы внешности Хорни (совместимость со стендами узлов 03–04).
         /// </summary>
         public ShopDayController(
             GameHost host,
@@ -211,6 +243,113 @@ namespace Game.Entry
             string errorSaveUnreadableKey = null,
             string errorContentInvalidKey = null,
             string errorSaveClearFailedKey = null)
+            : this(
+                host,
+                idCatalog,
+                guestCatalog,
+                campaignConfig,
+                ingredientCatalog,
+                economyConfig,
+                appearanceCatalog: null,
+                biomeLooks,
+                guestLooks,
+                productLooks,
+                variantLooks,
+                ingredientLooks,
+                horneySkinLooks: null,
+                horneyOutfitLooks: null,
+                appearanceEnabled: false,
+                loadView,
+                unloadView,
+                craftModeFactory,
+                random,
+                errorDialog,
+                errorSaveUnreadableKey,
+                errorContentInvalidKey,
+                errorSaveClearFailedKey)
+        {
+        }
+
+        /// <summary>
+        /// Создаёт контроллер кампании с настраиваемыми загрузчиком экрана и фабрикой крафта (для автопроверок).
+        /// </summary>
+        public ShopDayController(
+            GameHost host,
+            IdCatalog idCatalog,
+            GuestCatalog guestCatalog,
+            CampaignConfig campaignConfig,
+            IngredientCatalog ingredientCatalog,
+            EconomyConfig economyConfig,
+            HorneyAppearanceCatalog appearanceCatalog,
+            BiomeLookCatalog biomeLooks,
+            GuestLookCatalog guestLooks,
+            ProductLookCatalog productLooks,
+            ProductVariantLookCatalog variantLooks,
+            IngredientLookCatalog ingredientLooks,
+            HorneySkinLookCatalog horneySkinLooks,
+            HorneyOutfitLookCatalog horneyOutfitLooks,
+            Func<CancellationToken, Awaitable<ShopDayView>> loadView,
+            Func<Awaitable> unloadView,
+            Func<ShopDayView, ICraftMode> craftModeFactory,
+            System.Random random = null,
+            ErrorDialog errorDialog = null,
+            string errorSaveUnreadableKey = null,
+            string errorContentInvalidKey = null,
+            string errorSaveClearFailedKey = null)
+            : this(
+                host,
+                idCatalog,
+                guestCatalog,
+                campaignConfig,
+                ingredientCatalog,
+                economyConfig,
+                appearanceCatalog,
+                biomeLooks,
+                guestLooks,
+                productLooks,
+                variantLooks,
+                ingredientLooks,
+                horneySkinLooks,
+                horneyOutfitLooks,
+                appearanceEnabled: true,
+                loadView,
+                unloadView,
+                craftModeFactory,
+                random,
+                errorDialog,
+                errorSaveUnreadableKey,
+                errorContentInvalidKey,
+                errorSaveClearFailedKey)
+        {
+        }
+
+        /// <summary>
+        /// Внутренний конструктор инициализации контроллера кампании и всех его подконтроллеров.
+        /// </summary>
+        private ShopDayController(
+            GameHost host,
+            IdCatalog idCatalog,
+            GuestCatalog guestCatalog,
+            CampaignConfig campaignConfig,
+            IngredientCatalog ingredientCatalog,
+            EconomyConfig economyConfig,
+            HorneyAppearanceCatalog appearanceCatalog,
+            BiomeLookCatalog biomeLooks,
+            GuestLookCatalog guestLooks,
+            ProductLookCatalog productLooks,
+            ProductVariantLookCatalog variantLooks,
+            IngredientLookCatalog ingredientLooks,
+            HorneySkinLookCatalog horneySkinLooks,
+            HorneyOutfitLookCatalog horneyOutfitLooks,
+            bool appearanceEnabled,
+            Func<CancellationToken, Awaitable<ShopDayView>> loadView,
+            Func<Awaitable> unloadView,
+            Func<ShopDayView, ICraftMode> craftModeFactory,
+            System.Random random,
+            ErrorDialog errorDialog,
+            string errorSaveUnreadableKey,
+            string errorContentInvalidKey,
+            string errorSaveClearFailedKey)
         {
             _host = host != null ? host : throw new ArgumentNullException(nameof(host));
             _idCatalog = idCatalog;
@@ -218,11 +357,15 @@ namespace Game.Entry
             _campaignConfig = campaignConfig;
             _ingredientCatalog = ingredientCatalog;
             _economyConfig = economyConfig;
+            _appearanceCatalog = appearanceCatalog;
             _biomeLooks = biomeLooks;
             _guestLooks = guestLooks;
             _productLooks = productLooks;
             _variantLooks = variantLooks;
             _ingredientLooks = ingredientLooks;
+            _horneySkinLooks = horneySkinLooks;
+            _horneyOutfitLooks = horneyOutfitLooks;
+            _appearanceEnabled = appearanceEnabled;
             _errorDialog = errorDialog;
             _errorSaveUnreadableKey = errorSaveUnreadableKey ?? string.Empty;
             _errorContentInvalidKey = errorContentInvalidKey ?? string.Empty;
@@ -232,7 +375,20 @@ namespace Game.Entry
             var rng = random ?? new System.Random();
             _craftModeFactory = craftModeFactory ?? (view => new StubCraftMode(view, _economyConfig, rng));
 
+            _visitModifiers.Register(new GuestSkinModifierSource(_guestCatalog));
+            _visitModifiers.Register(new HorneyAppearanceModifierSource(_appearanceCatalog));
+            _visitModifiers.Register(new GuestPreferenceModifierSource(_campaignConfig, _guestCatalog));
+
             _resourceShopController = new ResourceShopController(_host, _ingredientCatalog, _economyConfig);
+
+            if (_appearanceEnabled)
+            {
+                _wardrobeController = new WardrobeController(_host, _appearanceCatalog);
+                _resourceShopController.Opening += _wardrobeController.Close;
+                _wardrobeController.Opening += _resourceShopController.Close;
+                _wardrobeController.AppearanceChanged += OnHorneyAppearanceChanged;
+            }
+
             _serviceController = new ServiceController(
                 _host,
                 _ingredientCatalog,
@@ -240,7 +396,8 @@ namespace Game.Entry
                 _ingredientLooks,
                 _resourceShopController,
                 rng,
-                _visitModifiers);
+                _visitModifiers,
+                _wardrobeController);
             _dayPreparer = new ShopCampaignDayPreparer(_host, _campaignConfig, _guestCatalog, rng);
 
             _host.NewGameRequested += OnNewGameRequested;
@@ -261,11 +418,14 @@ namespace Game.Entry
             CampaignConfig campaignConfig,
             IngredientCatalog ingredientCatalog,
             EconomyConfig economyConfig,
+            HorneyAppearanceCatalog appearanceCatalog,
             BiomeLookCatalog biomeLooks,
             GuestLookCatalog guestLooks,
             ProductLookCatalog productLooks,
             ProductVariantLookCatalog variantLooks,
             IngredientLookCatalog ingredientLooks,
+            HorneySkinLookCatalog horneySkinLooks,
+            HorneyOutfitLookCatalog horneyOutfitLooks,
             ShopSceneLoader sceneLoader,
             Func<ShopDayView, ICraftMode> craftModeFactory,
             System.Random random,
@@ -280,11 +440,14 @@ namespace Game.Entry
                 campaignConfig,
                 ingredientCatalog,
                 economyConfig,
+                appearanceCatalog,
                 biomeLooks,
                 guestLooks,
                 productLooks,
                 variantLooks,
                 ingredientLooks,
+                horneySkinLooks,
+                horneyOutfitLooks,
                 sceneLoader.LoadAsync,
                 sceneLoader.UnloadAsync,
                 craftModeFactory,
@@ -300,6 +463,11 @@ namespace Game.Entry
         /// Контроллер магазина ресурсов, обмена валют и программного API экономики.
         /// </summary>
         public ResourceShopController ResourceShop => _resourceShopController;
+
+        /// <summary>
+        /// Контроллер гардероба Хорни и программного API открытия/выдачи скинов и аутфитов.
+        /// </summary>
+        public WardrobeController Wardrobe => _wardrobeController;
 
         /// <summary>
         /// Реестр источников модификаторов параметров визита (точка подключения внешности, статусов, сюжета и стендов).
@@ -323,6 +491,15 @@ namespace Game.Entry
             _host.PauseChanged -= OnPauseChanged;
             _host.CurrenciesChanged -= OnCurrenciesChanged;
             ReleaseView();
+
+            if (_wardrobeController != null)
+            {
+                _resourceShopController.Opening -= _wardrobeController.Close;
+                _wardrobeController.Opening -= _resourceShopController.Close;
+                _wardrobeController.AppearanceChanged -= OnHorneyAppearanceChanged;
+                _wardrobeController.Dispose();
+            }
+
             _resourceShopController.Dispose();
         }
 
@@ -372,6 +549,15 @@ namespace Game.Entry
         private void OnCurrenciesChanged(int coins, int lust)
         {
             _view?.SetCurrencies(coins, lust);
+        }
+
+        /// <summary>
+        /// Обновляет спрайт Хорни на экране магазина и переменные внешности в Naninovel при переодевании.
+        /// </summary>
+        private void OnHorneyAppearanceChanged(string skinId, string outfitId)
+        {
+            _view?.SetHorneyAppearance(skinId, outfitId);
+            AppearanceSceneVariablesSync.WriteAppearance(_host, _campaignConfig, skinId, outfitId);
         }
 
         /// <summary>
@@ -494,6 +680,8 @@ namespace Game.Entry
         private async void RollbackFlowAsync()
         {
             var cancellationToken = BeginFlowCancellation();
+            _wardrobeController?.Close();
+            _resourceShopController.Close();
             TooltipController.HideAll();
 
             try
@@ -553,7 +741,9 @@ namespace Game.Entry
                     return;
 
                 var daySession = context.Session;
+                _wardrobeController?.NormalizeOnDayStart();
                 SyncDayHud(context);
+                SyncHorneyAppearanceAndResetFlags();
 
                 if (daySession.Phase == ShopDayPhase.MorningBriefing)
                 {
@@ -572,6 +762,7 @@ namespace Game.Entry
                 _view.ClearGuest();
                 _view.HideMood();
                 _view.HideTimer();
+                AppearanceSceneVariablesSync.ResetPreferenceFlags(_host, _campaignConfig);
 
                 var mode = ResolveDayEndMode(biomeIndex, dayIndex);
                 var advanceRequested = await WaitDayEndChoiceAsync(mode, cancellationToken);
@@ -613,6 +804,7 @@ namespace Game.Entry
                 _view.ClearGuest();
                 _view.HideMood();
                 _view.HideTimer();
+                AppearanceSceneVariablesSync.ResetPreferenceFlags(_host, _campaignConfig);
 
                 if (!await WaitNextGuestAsync(context.BiomeIndex, context.DayIndex, cancellationToken))
                     return false;
@@ -703,6 +895,24 @@ namespace Game.Entry
         }
 
         /// <summary>
+        /// Обновляет отображение Хорни и пробрасывает актуальные переменные внешности в Naninovel со сбросом флагов предпочтений.
+        /// </summary>
+        private void SyncHorneyAppearanceAndResetFlags()
+        {
+            if (_wardrobeController == null)
+            {
+                AppearanceSceneVariablesSync.ResetPreferenceFlags(_host, _campaignConfig);
+                return;
+            }
+
+            var skinId = _wardrobeController.EquippedSkinId;
+            var outfitId = _wardrobeController.EquippedOutfitId;
+            _view?.SetHorneyAppearance(skinId, outfitId);
+            AppearanceSceneVariablesSync.WriteAppearance(_host, _campaignConfig, skinId, outfitId);
+            AppearanceSceneVariablesSync.ResetPreferenceFlags(_host, _campaignConfig);
+        }
+
+        /// <summary>
         /// Определяет режим экрана итогов дня по текущим индексам биома и дня в кампании.
         /// </summary>
         private DayEndMode ResolveDayEndMode(int biomeIndex, int dayIndex)
@@ -778,14 +988,27 @@ namespace Game.Entry
             void OnNext()
             {
                 _resourceShopController.Close();
+                _wardrobeController?.Close();
                 completion.TrySetResult(true);
             }
 
-            void OnResourceShop() => _resourceShopController.Open(biomeIndex, dayIndex);
+            void OnResourceShop()
+            {
+                _wardrobeController?.Close();
+                _resourceShopController.Open(biomeIndex, dayIndex);
+            }
+
+            void OnWardrobe()
+            {
+                _resourceShopController.Close();
+                _wardrobeController?.Open(biomeIndex, dayIndex);
+            }
 
             view.NextGuestClicked += OnNext;
             view.ResourceShopClicked += OnResourceShop;
+            view.WardrobeClicked += OnWardrobe;
             view.SetResourceShopAvailable(true);
+            view.SetWardrobeAvailable(_wardrobeController != null);
             view.ShowFreeTime();
 
             try
@@ -798,10 +1021,13 @@ namespace Game.Entry
             }
             finally
             {
+                _wardrobeController?.Close();
                 _resourceShopController.Close();
+                view.SetWardrobeAvailable(false);
                 view.SetResourceShopAvailable(false);
                 view.NextGuestClicked -= OnNext;
                 view.ResourceShopClicked -= OnResourceShop;
+                view.WardrobeClicked -= OnWardrobe;
             }
         }
 
@@ -878,17 +1104,32 @@ namespace Game.Entry
         /// </summary>
         private bool ValidateCampaignOrShowError()
         {
-            var problems = ShopContentLookValidator.ValidateCampaign(
-                _idCatalog,
-                _guestCatalog,
-                _campaignConfig,
-                _ingredientCatalog,
-                _economyConfig,
-                _biomeLooks,
-                _guestLooks,
-                _productLooks,
-                _variantLooks,
-                _ingredientLooks);
+            var problems = _appearanceEnabled
+                ? ShopContentLookValidator.ValidateCampaign(
+                    _idCatalog,
+                    _guestCatalog,
+                    _campaignConfig,
+                    _ingredientCatalog,
+                    _economyConfig,
+                    _appearanceCatalog,
+                    _biomeLooks,
+                    _guestLooks,
+                    _productLooks,
+                    _variantLooks,
+                    _ingredientLooks,
+                    _horneySkinLooks,
+                    _horneyOutfitLooks)
+                : ShopContentLookValidator.ValidateCampaign(
+                    _idCatalog,
+                    _guestCatalog,
+                    _campaignConfig,
+                    _ingredientCatalog,
+                    _economyConfig,
+                    _biomeLooks,
+                    _guestLooks,
+                    _productLooks,
+                    _variantLooks,
+                    _ingredientLooks);
 
             if (problems.Count == 0)
                 return true;
@@ -905,8 +1146,16 @@ namespace Game.Entry
         {
             if (_view != null)
             {
-                _view.Prepare(_biomeLooks, _guestLooks, _productLooks, _variantLooks, _ingredientLooks);
+                _view.Prepare(
+                    _biomeLooks,
+                    _guestLooks,
+                    _productLooks,
+                    _variantLooks,
+                    _ingredientLooks,
+                    _horneySkinLooks,
+                    _horneyOutfitLooks);
                 _resourceShopController.AttachView(_view.ResourceShopPanel);
+                _wardrobeController?.AttachView(_view.WardrobePanel);
                 _view.SetInputBlocked(false);
                 return !cancellationToken.IsCancellationRequested;
             }
@@ -917,8 +1166,16 @@ namespace Game.Entry
                 return false;
 
             _view = view;
-            _view.Prepare(_biomeLooks, _guestLooks, _productLooks, _variantLooks, _ingredientLooks);
+            _view.Prepare(
+                _biomeLooks,
+                _guestLooks,
+                _productLooks,
+                _variantLooks,
+                _ingredientLooks,
+                _horneySkinLooks,
+                _horneyOutfitLooks);
             _resourceShopController.AttachView(_view.ResourceShopPanel);
+            _wardrobeController?.AttachView(_view.WardrobePanel);
             _view.SetInputBlocked(false);
             return true;
         }
@@ -998,6 +1255,7 @@ namespace Game.Entry
         /// </summary>
         private void ReleaseView()
         {
+            _wardrobeController?.DetachView();
             _resourceShopController.DetachView();
 
             if (_view == null)

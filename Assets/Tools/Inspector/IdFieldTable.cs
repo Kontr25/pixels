@@ -114,6 +114,16 @@ namespace Game.Tools.Inspector
             Add(table, "Game.Shop.RecipeIngredient", "_ingredientId", IdFieldKind.Ingredient);
             Add(table, "Game.Shop.ProductVariantDefinition", "_variantId", IdFieldKind.ProductVariant);
             Add(table, "Game.Shop.OrderProductOption", "_variantId", IdFieldKind.ProductVariant);
+            Add(table, "Game.Appearance.HorneyAppearanceCatalog", "_startingSkinId", IdFieldKind.HorneySkin);
+            Add(table, "Game.Appearance.HorneyAppearanceCatalog", "_startingOutfitId", IdFieldKind.HorneyOutfit);
+            Add(table, "Game.Appearance.HorneySkinDefinition", "_id", IdFieldKind.HorneySkin);
+            Add(table, "Game.Appearance.HorneySkinDefinition", "_requiredSkinId", IdFieldKind.HorneySkin);
+            Add(table, "Game.Appearance.HorneyOutfitDefinition", "_id", IdFieldKind.HorneyOutfit);
+            Add(table, "Game.Shop.GuestSkinModifierRule", "_skinId", IdFieldKind.GuestSkin);
+            Add(table, "Game.Shop.GuestAppearancePreference", "_horneySkinId", IdFieldKind.HorneySkin);
+            Add(table, "Game.Shop.GuestAppearancePreference", "_horneyOutfitId", IdFieldKind.HorneyOutfit);
+            Add(table, "Game.ShopView.HorneySkinLookEntry", "_id", IdFieldKind.HorneySkin);
+            Add(table, "Game.ShopView.HorneyOutfitLookEntry", "_id", IdFieldKind.HorneyOutfit);
 
             return table;
         }

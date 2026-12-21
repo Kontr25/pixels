@@ -47,6 +47,18 @@ namespace Game.Shop
         private List<string> _defaultLeaveTextKeys = new List<string>();
 
         /// <summary>
+        /// Опциональные правила модификаторов визита для особых скинов этого гостя.
+        /// </summary>
+        [SerializeField, Tooltip("Опциональные модификаторы визита для особых скинов этого гостя.")]
+        private List<GuestSkinModifierRule> _skinModifiers = new List<GuestSkinModifierRule>();
+
+        /// <summary>
+        /// Опциональные предпочтения внешности Хорни (грин-флаги и ред-флаги) на уровне типа гостя.
+        /// </summary>
+        [SerializeField, Tooltip("Опциональные предпочтения внешности Хорни (грин-флаги и ред-флаги) для этого типа гостя.")]
+        private List<GuestAppearancePreference> _appearancePreferences = new List<GuestAppearancePreference>();
+
+        /// <summary>
         /// Уникальный идентификатор типа гостя.
         /// </summary>
         public string Id => _id;
@@ -77,6 +89,16 @@ namespace Game.Shop
         public IReadOnlyList<string> DefaultLeaveTextKeys => _defaultLeaveTextKeys;
 
         /// <summary>
+        /// Опциональные правила модификаторов особых скинов этого гостя.
+        /// </summary>
+        public IReadOnlyList<GuestSkinModifierRule> SkinModifiers => _skinModifiers;
+
+        /// <summary>
+        /// Опциональные предпочтения внешности Хорни (грин-флаги и ред-флаги) этого типа гостя.
+        /// </summary>
+        public IReadOnlyList<GuestAppearancePreference> AppearancePreferences => _appearancePreferences;
+
+        /// <summary>
         /// Заполняет поля гостя программно (используется при создании ассетов и в проверках).
         /// </summary>
         public void Configure(
@@ -85,7 +107,9 @@ namespace Game.Shop
             IEnumerable<OrderAsset> allowedOrders,
             IEnumerable<string> skinIds,
             IEnumerable<string> defaultLeaveScenes = null,
-            IEnumerable<string> defaultLeaveTextKeys = null)
+            IEnumerable<string> defaultLeaveTextKeys = null,
+            IEnumerable<GuestSkinModifierRule> skinModifiers = null,
+            IEnumerable<GuestAppearancePreference> appearancePreferences = null)
         {
             _id = id;
             _clientType = clientType;
@@ -97,6 +121,12 @@ namespace Game.Shop
             _defaultLeaveTextKeys = defaultLeaveTextKeys != null
                 ? new List<string>(defaultLeaveTextKeys)
                 : new List<string>();
+            _skinModifiers = skinModifiers != null
+                ? new List<GuestSkinModifierRule>(skinModifiers)
+                : new List<GuestSkinModifierRule>();
+            _appearancePreferences = appearancePreferences != null
+                ? new List<GuestAppearancePreference>(appearancePreferences)
+                : new List<GuestAppearancePreference>();
         }
     }
 }

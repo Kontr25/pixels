@@ -55,6 +55,11 @@ namespace Game.Entry
         private readonly VisitModifierRegistry _modifierRegistry;
 
         /// <summary>
+        /// Опциональный контроллер гардероба Хорни для чтения текущего надетого облика.
+        /// </summary>
+        private readonly WardrobeController _wardrobeController;
+
+        /// <summary>
         /// Создаёт контроллер обслуживания.
         /// </summary>
         public ServiceController(
@@ -64,7 +69,8 @@ namespace Game.Entry
             IngredientLookCatalog ingredientLooks,
             ResourceShopController resourceShopController,
             System.Random random,
-            VisitModifierRegistry modifierRegistry = null)
+            VisitModifierRegistry modifierRegistry = null,
+            WardrobeController wardrobeController = null)
         {
             _host = host != null ? host : throw new ArgumentNullException(nameof(host));
             _ingredientCatalog = ingredientCatalog;
@@ -74,6 +80,7 @@ namespace Game.Entry
                 ?? throw new ArgumentNullException(nameof(resourceShopController));
             _random = random ?? new System.Random();
             _modifierRegistry = modifierRegistry ?? new VisitModifierRegistry();
+            _wardrobeController = wardrobeController;
         }
 
         /// <summary>
@@ -94,7 +101,30 @@ namespace Game.Entry
             if (exitToken.IsCancellationRequested)
                 return null;
 
-            var parameters = BuildVisitParameters(visit, campaignConfig, biomeConfig, biomeIndex, dayId, dayIndex);
+            var horneySkinId = _wardrobeController != null ? _wardrobeController.EquippedSkinId : string.Empty;
+            var horneyOutfitId = _wardrobeController != null ? _wardrobeController.EquippedOutfitId : string.Empty;
+            var parameters = BuildVisitParameters(
+                visit,
+                campaignConfig,
+                biomeConfig,
+                biomeIndex,
+                dayId,
+                dayIndex,
+                horneySkinId,
+                horneyOutfitId);
+            var preferenceFlags = GuestPreferenceModifierSource.Evaluate(
+                campaignConfig,
+                visit.Guest,
+                visit.Order,
+                horneySkinId,
+                horneyOutfitId);
+            AppearanceSceneVariablesSync.WriteAppearance(_host, campaignConfig, horneySkinId, horneyOutfitId);
+            AppearanceSceneVariablesSync.WritePreferenceFlags(
+                _host,
+                campaignConfig,
+                preferenceFlags.HasGreenFlag,
+                preferenceFlags.HasRedFlag);
+
             var session = new ServiceSession(visit.Order, visit.Guest, campaignConfig, parameters, _random);
             var timer = new ServiceTimer(
                 parameters.HasTimer,
@@ -218,7 +248,9 @@ namespace Game.Entry
                     view.HideTimer();
 
                 _resourceShopController.Close();
+                _wardrobeController?.Close();
                 TooltipController.HideAll();
+                AppearanceSceneVariablesSync.ResetPreferenceFlags(_host, campaignConfig);
             }
         }
 
@@ -231,7 +263,9 @@ namespace Game.Entry
             BiomeConfig biomeConfig,
             int biomeIndex,
             string dayId,
-            int dayIndex)
+            int dayIndex,
+            string horneySkinId,
+            string horneyOutfitId)
         {
             var context = new VisitModifierContext(
                 biomeConfig != null ? biomeConfig.BiomeId : string.Empty,
@@ -241,7 +275,9 @@ namespace Game.Entry
                 visit.Guest.Id,
                 visit.SkinId,
                 visit.Order.Id,
-                visit.ScriptedVisitId);
+                visit.ScriptedVisitId,
+                horneySkinId,
+                horneyOutfitId);
             var modifiers = new List<ModifierEntry>();
             var configSource = new VisitConfigModifierSource(visit);
             configSource.CollectModifiers(context, modifiers);

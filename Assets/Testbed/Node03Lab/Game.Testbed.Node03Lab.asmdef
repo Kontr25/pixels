@@ -6,6 +6,7 @@
         "Game.Player",
         "Game.Host",
         "Game.Economy",
+        "Game.Appearance",
         "Game.Shop",
         "Game.ShopView",
         "Game.Entry",

@@ -1,0 +1,18 @@
+{
+    "name": "Game.Appearance",
+    "rootNamespace": "Game.Appearance",
+    "references": [
+        "Game.Ids",
+        "Game.Player",
+        "Game.Modifiers"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

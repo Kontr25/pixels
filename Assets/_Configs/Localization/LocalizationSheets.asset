@@ -12,8 +12,116 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 83123394a7f7b2a488a0de7bfdaf9cb6, type: 3}
   m_Name: LocalizationSheets
   m_EditorClassIdentifier: StarterKit.Tools.Editor::StarterKit.Tools.LocalizationSheetSettings
-  _sheetId: 
-  _sheets: []
+  _sheetId: 1659Q9FRtoE_uTcmKmhv0iJluS0Z3zVJlOlgxJlbjhc8
+  _sheets:
+  - _sheetNumber: 454517532
+    _label: Common
+    _documentId: 
+    _keyColumn: 
+    _keyPrefix: 
+    _skipRowsWithoutText: 0
+  - _sheetNumber: 1100117833
+    _label: ShopUI
+    _documentId: 
+    _keyColumn: 
+    _keyPrefix: 
+    _skipRowsWithoutText: 0
+  - _sheetNumber: 163092321
+    _label: ShopContent
+    _documentId: 
+    _keyColumn: 
+    _keyPrefix: 
+    _skipRowsWithoutText: 0
+  - _sheetNumber: 161397888
+    _label: Economy
+    _documentId: 
+    _keyColumn: 
+    _keyPrefix: 
+    _skipRowsWithoutText: 0
+  - _sheetNumber: 1064013786
+    _label: Appearance
+    _documentId: 
+    _keyColumn: 
+    _keyPrefix: 
+    _skipRowsWithoutText: 0
   _asset: {fileID: 11400000, guid: 8cfec93abc4017340898fdeb01538931, type: 2}
   _timeoutSeconds: 20
-  _loadedKeys: []
+  _loadedKeys:
+  - _sheetNumber: 454517532
+    _keys:
+    - ui_confirm_new_game
+    - ui_error_save_unreadable
+    - ui_error_content_invalid
+    - ui_error_save_clear_failed
+  - _sheetNumber: 1100117833
+    _keys:
+    - shop.product.release_guest
+    - shop.resource_shop.title
+    - shop.resource_shop.delivered
+    - shop.resource_shop.close
+    - shop.resource_shop.tab_ingredients
+    - shop.resource_shop.tab_exchange
+    - shop.resource_shop.filter_missing
+    - shop.resource_shop.show_all
+    - shop.resource_shop.unavailable_label
+    - shop.resource_shop.stock_label
+    - shop.resource_shop.coins_short
+    - shop.resource_shop.lust_short
+    - shop.resource_shop.cart_total
+    - shop.resource_shop.clear_cart
+    - shop.resource_shop.buy_cart
+    - shop.exchange.buy_lust
+    - shop.exchange.sell_lust
+    - shop.exchange.rate_label
+    - shop.exchange.portions_label
+    - shop.exchange.give_label
+    - shop.exchange.receive_label
+    - shop.exchange.confirm
+    - ui_wardrobe_open
+    - ui_wardrobe_title
+    - ui_wardrobe_close
+    - ui_wardrobe_skins_header
+    - ui_wardrobe_outfits_header
+    - ui_wardrobe_base_look
+    - ui_wardrobe_locked
+    - ui_wardrobe_buy
+    - ui_wardrobe_claim
+    - ui_wardrobe_equip
+    - ui_wardrobe_equipped
+  - _sheetNumber: 163092321
+    _keys:
+    - shop.biome.01.name
+    - shop.biome.02.name
+    - shop.guest.orc.skin1.name
+    - shop.guest.orc.skin2.name
+    - shop.guest.mermaid.skin1.name
+    - shop.guest.mermaid.skin2.name
+    - shop.guest.scripted.skin1.name
+    - shop.guest.story.skin1.name
+    - shop.leave.angry.1
+    - shop.leave.angry.2
+    - shop.order.hyp.domination
+    - shop.order.hyp.relax
+    - shop.order.hyp.potion
+    - shop.product.whip.name
+    - shop.product.whip.desc
+    - shop.product.cuffs.name
+    - shop.product.cuffs.desc
+    - shop.product.oil.name
+    - shop.product.oil.desc
+    - shop.product.elixir.name
+    - shop.product.elixir.desc
+  - _sheetNumber: 161397888
+    _keys:
+    - economy.ingredient.ing_oil_base.name
+    - economy.ingredient.ing_oil_base.desc
+    - economy.ingredient.ing_herbs.name
+    - economy.ingredient.ing_herbs.desc
+    - economy.ingredient.ing_lust_essence.name
+    - economy.ingredient.ing_lust_essence.desc
+    - economy.ingredient.ing_secret_spice.name
+    - economy.ingredient.ing_secret_spice.desc
+  - _sheetNumber: 1064013786
+    _keys:
+    - horney_skin_01_name
+    - horney_skin_01_desc

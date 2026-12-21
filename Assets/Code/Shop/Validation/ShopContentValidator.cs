@@ -82,7 +82,9 @@ namespace Game.Shop
                 state.GuestSkins,
                 state.ProductIds,
                 state.VariantIds,
-                state.IngredientIds);
+                state.IngredientIds,
+                state.HorneySkinIds,
+                state.HorneyOutfitIds);
         }
 
         /// <summary>
@@ -116,7 +118,149 @@ namespace Game.Shop
                 }
 
                 ValidateGuestSkins(guest, state);
+                ValidateGuestSkinModifiers(guest, state);
+                ValidateAppearancePreferences(
+                    guest.AppearancePreferences,
+                    $"GuestAsset '{guest.name}'.AppearancePreferences",
+                    state);
             }
+        }
+
+        /// <summary>
+        /// Проверяет правила модификаторов особых скинов гостя: принадлежность скина гостю, отсутствие дублей и валидность записей.
+        /// </summary>
+        private static void ValidateGuestSkinModifiers(GuestAsset guest, ValidationState state)
+        {
+            var rules = guest.SkinModifiers;
+
+            if (rules == null || rules.Count == 0)
+                return;
+
+            var validSkins = new HashSet<string>(StringComparer.Ordinal);
+
+            for (var index = 0; index < guest.SkinIds.Count; index++)
+            {
+                if (!string.IsNullOrWhiteSpace(guest.SkinIds[index]))
+                    validSkins.Add(guest.SkinIds[index]);
+            }
+
+            var seenRuleSkins = new HashSet<string>(StringComparer.Ordinal);
+
+            for (var index = 0; index < rules.Count; index++)
+            {
+                var rule = rules[index];
+                var context = $"GuestAsset '{guest.name}'.SkinModifiers[{index}]";
+
+                if (rule == null)
+                {
+                    state.Problems.Add($"{context}: правило не задано.");
+                    continue;
+                }
+
+                if (string.IsNullOrWhiteSpace(rule.SkinId))
+                {
+                    state.Problems.Add($"{context}: пустой SkinId.");
+                }
+                else
+                {
+                    state.IdCheck?.Check(IdFieldKind.GuestSkin, rule.SkinId, $"{context}._skinId");
+
+                    if (!validSkins.Contains(rule.SkinId))
+                        state.Problems.Add($"{context}: скин '{rule.SkinId}' отсутствует в SkinIds гостя '{guest.name}'.");
+
+                    if (!seenRuleSkins.Add(rule.SkinId))
+                        state.Problems.Add($"{context}: дубликат правила модификаторов для скина '{rule.SkinId}'.");
+                }
+
+                ValidateModifiers(rule.Modifiers, $"{context}.Modifiers", state);
+            }
+        }
+
+        /// <summary>
+        /// Проверяет список предпочтений внешности Хорни (грин- и ред-флагов): ровно одна заполненная цель,
+        /// валидность вида, ключей и индивидуальных модификаторов.
+        /// </summary>
+        private static void ValidateAppearancePreferences(
+            IReadOnlyList<GuestAppearancePreference> preferences,
+            string context,
+            ValidationState state)
+        {
+            if (preferences == null || preferences.Count == 0)
+                return;
+
+            for (var index = 0; index < preferences.Count; index++)
+            {
+                var rule = preferences[index];
+                var ruleContext = $"{context}[{index}]";
+
+                if (rule == null)
+                {
+                    state.Problems.Add($"{ruleContext}: правило предпочтения не задано.");
+                    continue;
+                }
+
+                if (!Enum.IsDefined(typeof(AppearancePreferenceKind), rule.Kind))
+                    state.Problems.Add($"{ruleContext}: недопустимый вид предпочтения ({rule.Kind}).");
+
+                var hasSkin = !string.IsNullOrWhiteSpace(rule.HorneySkinId);
+                var hasOutfit = !string.IsNullOrWhiteSpace(rule.HorneyOutfitId);
+
+                if (!hasSkin && !hasOutfit)
+                {
+                    state.Problems.Add($"{ruleContext}: не заданы ни HorneySkinId, ни HorneyOutfitId (должно быть заполнено ровно одно поле).");
+                }
+                else if (hasSkin && hasOutfit)
+                {
+                    state.Problems.Add($"{ruleContext}: заполнены одновременно HorneySkinId ('{rule.HorneySkinId}') и HorneyOutfitId ('{rule.HorneyOutfitId}') — допустимо ровно одно поле.");
+                }
+
+                if (hasSkin)
+                {
+                    state.IdCheck?.Check(IdFieldKind.HorneySkin, rule.HorneySkinId, $"{ruleContext}._horneySkinId");
+                    state.HorneySkinIds.Add(rule.HorneySkinId);
+                }
+
+                if (hasOutfit)
+                {
+                    state.IdCheck?.Check(IdFieldKind.HorneyOutfit, rule.HorneyOutfitId, $"{ruleContext}._horneyOutfitId");
+                    state.HorneyOutfitIds.Add(rule.HorneyOutfitId);
+                }
+
+                ValidateModifiers(rule.CustomModifiers, $"{ruleContext}.CustomModifiers", state);
+            }
+        }
+
+        /// <summary>
+        /// Проверяет уникальность непустых имён переменных Naninovel, заданных в конфиге кампании.
+        /// </summary>
+        private static void ValidateCampaignSceneVariableNames(CampaignConfig campaignConfig, ValidationState state)
+        {
+            var seenNames = new Dictionary<string, string>(StringComparer.Ordinal);
+            CheckSceneVariableName(campaignConfig.name, "RefuseVariableName", campaignConfig.RefuseVariableName, seenNames, state);
+            CheckSceneVariableName(campaignConfig.name, "HorneySkinVariableName", campaignConfig.HorneySkinVariableName, seenNames, state);
+            CheckSceneVariableName(campaignConfig.name, "HorneyOutfitVariableName", campaignConfig.HorneyOutfitVariableName, seenNames, state);
+            CheckSceneVariableName(campaignConfig.name, "GuestGreenFlagVariableName", campaignConfig.GuestGreenFlagVariableName, seenNames, state);
+            CheckSceneVariableName(campaignConfig.name, "GuestRedFlagVariableName", campaignConfig.GuestRedFlagVariableName, seenNames, state);
+        }
+
+        /// <summary>
+        /// Проверяет одно непустое имя переменной Naninovel на конфликт с уже зарегистрированными именами кампании.
+        /// </summary>
+        private static void CheckSceneVariableName(
+            string configName,
+            string fieldLabel,
+            string variableName,
+            Dictionary<string, string> seenNames,
+            ValidationState state)
+        {
+            if (string.IsNullOrWhiteSpace(variableName))
+                return;
+
+            if (seenNames.TryGetValue(variableName, out var existingField))
+                state.Problems.Add(
+                    $"CampaignConfig '{configName}': имя переменной Naninovel '{variableName}' дублируется в полях {existingField} и {fieldLabel}.");
+            else
+                seenNames[variableName] = fieldLabel;
         }
 
         /// <summary>
@@ -175,6 +319,16 @@ namespace Game.Shop
                 || float.IsInfinity(campaignConfig.MaxTimerTickDeltaSeconds)
                 || campaignConfig.MaxTimerTickDeltaSeconds <= 0f)
                 state.Problems.Add($"CampaignConfig '{campaignConfig.name}': MaxTimerTickDeltaSeconds должен быть конечным числом больше 0.");
+
+            ValidateModifiers(
+                campaignConfig.DefaultGreenFlagModifiers,
+                $"CampaignConfig '{campaignConfig.name}'.DefaultGreenFlagModifiers",
+                state);
+            ValidateModifiers(
+                campaignConfig.DefaultRedFlagModifiers,
+                $"CampaignConfig '{campaignConfig.name}'.DefaultRedFlagModifiers",
+                state);
+            ValidateCampaignSceneVariableNames(campaignConfig, state);
 
             var biomes = campaignConfig.Biomes;
 
@@ -603,6 +757,10 @@ namespace Game.Shop
                 state.Problems.Add($"OrderAsset '{order.name}': нет ни одной допустимой или приоритетной гипотезы.");
 
             ValidateModifiers(order.VisitModifiers, $"OrderAsset '{order.name}'.VisitModifiers", state);
+            ValidateAppearancePreferences(
+                order.AppearancePreferences,
+                $"OrderAsset '{order.name}'.AppearancePreferences",
+                state);
         }
 
         /// <summary>
@@ -945,6 +1103,16 @@ namespace Game.Shop
             /// Задействованные в рецептах идентификаторы ингредиентов.
             /// </summary>
             public readonly HashSet<string> IngredientIds = new HashSet<string>(StringComparer.Ordinal);
+
+            /// <summary>
+            /// Задействованные в предпочтениях идентификаторы скинов Хорни.
+            /// </summary>
+            public readonly HashSet<string> HorneySkinIds = new HashSet<string>(StringComparer.Ordinal);
+
+            /// <summary>
+            /// Задействованные в предпочтениях идентификаторы аутфитов Хорни.
+            /// </summary>
+            public readonly HashSet<string> HorneyOutfitIds = new HashSet<string>(StringComparer.Ordinal);
 
             /// <summary>
             /// Проверенные ключи биомов для контроля дубликатов.

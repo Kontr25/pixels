@@ -111,6 +111,11 @@ namespace Game.Entry
         }
 
         /// <summary>
+        /// Поднимается непосредственно перед открытием панели магазина ресурсов (для взаимоисключения с другими панелями).
+        /// </summary>
+        public event Action Opening;
+
+        /// <summary>
         /// Изменились склад, флаги доступности или валюты через операции экономики (покупка, обмен, программное API).
         /// </summary>
         public event Action InventoryOrCurrenciesChanged;
@@ -194,6 +199,7 @@ namespace Game.Entry
         /// </summary>
         public void Open(int biomeIndex, int dayIndex)
         {
+            Opening?.Invoke();
             _currentBiomeIndex = biomeIndex;
             _currentDayIndex = dayIndex;
             _cart.Clear();
@@ -218,6 +224,7 @@ namespace Game.Entry
             int biomeIndex,
             int dayIndex)
         {
+            Opening?.Invoke();
             _currentBiomeIndex = biomeIndex;
             _currentDayIndex = dayIndex;
             _highlightedMissingIds.Clear();

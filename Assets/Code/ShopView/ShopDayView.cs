@@ -58,6 +58,16 @@ namespace Game.ShopView
         [SerializeField] private StateButton _resourceShopButton;
 
         /// <summary>
+        /// Кнопка открытия панели гардероба Хорни в паузе «Пустой магазин».
+        /// </summary>
+        [SerializeField] private StateButton _wardrobeButton;
+
+        /// <summary>
+        /// Изображение текущего надетого облика Хорни на экране рабочего дня.
+        /// </summary>
+        [SerializeField] private Image _horneyImage;
+
+        /// <summary>
         /// Панель-заглушка диалога с гостем.
         /// </summary>
         [SerializeField] private DialogStubPanelView _dialogStub;
@@ -93,6 +103,11 @@ namespace Game.ShopView
         [SerializeField] private ResourceShopPanelView _resourceShopPanel;
 
         /// <summary>
+        /// Всплывающая панель гардероба Хорни поверх экрана дня.
+        /// </summary>
+        [SerializeField] private WardrobePanelView _wardrobePanel;
+
+        /// <summary>
         /// Каталог внешнего вида и названий биомов.
         /// </summary>
         private BiomeLookCatalog _biomeLooks;
@@ -116,6 +131,16 @@ namespace Game.ShopView
         /// Каталог внешности и подсказок ингредиентов.
         /// </summary>
         private IngredientLookCatalog _ingredientLooks;
+
+        /// <summary>
+        /// Каталог внешнего вида и подсказок скинов Хорни.
+        /// </summary>
+        private HorneySkinLookCatalog _horneySkinLooks;
+
+        /// <summary>
+        /// Каталог внешнего вида и подсказок аутфитов Хорни.
+        /// </summary>
+        private HorneyOutfitLookCatalog _horneyOutfitLooks;
 
         /// <summary>
         /// Исходный спрайт фона сцены на случай, если у биома не задан отдельный фон.
@@ -146,6 +171,11 @@ namespace Game.ShopView
         /// Нажата общая кнопка-компьютер открытия магазина ресурсов.
         /// </summary>
         public event Action ResourceShopClicked;
+
+        /// <summary>
+        /// Нажата кнопка открытия гардероба Хорни.
+        /// </summary>
+        public event Action WardrobeClicked;
 
         /// <summary>
         /// Нажата кнопка «К гипотезам» на заглушке диалога.
@@ -214,6 +244,11 @@ namespace Game.ShopView
         public ResourceShopPanelView ResourceShopPanel => _resourceShopPanel;
 
         /// <summary>
+        /// Всплывающая панель гардероба Хорни экрана дня.
+        /// </summary>
+        public WardrobePanelView WardrobePanel => _wardrobePanel;
+
+        /// <summary>
         /// Передаёт каталоги вида, подготавливает все дочерние панели и подписывается на их события.
         /// </summary>
         public void Prepare(
@@ -221,13 +256,17 @@ namespace Game.ShopView
             GuestLookCatalog guestLooks,
             ProductLookCatalog productLooks,
             ProductVariantLookCatalog variantLooks = null,
-            IngredientLookCatalog ingredientLooks = null)
+            IngredientLookCatalog ingredientLooks = null,
+            HorneySkinLookCatalog horneySkinLooks = null,
+            HorneyOutfitLookCatalog horneyOutfitLooks = null)
         {
             _biomeLooks = biomeLooks;
             _guestLooks = guestLooks;
             _productLooks = productLooks;
             _variantLooks = variantLooks;
             _ingredientLooks = ingredientLooks;
+            _horneySkinLooks = horneySkinLooks;
+            _horneyOutfitLooks = horneyOutfitLooks;
 
             if (!_defaultBackgroundCaptured && _backgroundImage != null)
             {
@@ -238,6 +277,7 @@ namespace Game.ShopView
             if (_prepared)
             {
                 _resourceShopPanel?.Prepare(_ingredientLooks);
+                _wardrobePanel?.Prepare(_horneySkinLooks, _horneyOutfitLooks);
                 return;
             }
 
@@ -252,6 +292,7 @@ namespace Game.ShopView
             _reactionStub?.Prepare();
             _dayEndPanel?.Prepare();
             _resourceShopPanel?.Prepare(_ingredientLooks);
+            _wardrobePanel?.Prepare(_horneySkinLooks, _horneyOutfitLooks);
 
             if (_morningContinueButton != null)
                 _morningContinueButton.Clicked += OnMorningContinueClicked;
@@ -262,7 +303,11 @@ namespace Game.ShopView
             if (_resourceShopButton != null)
                 _resourceShopButton.Clicked += OnResourceShopClicked;
 
+            if (_wardrobeButton != null)
+                _wardrobeButton.Clicked += OnWardrobeClicked;
+
             SetResourceShopAvailable(false);
+            SetWardrobeAvailable(false);
 
             if (_dialogStub != null)
             {
@@ -317,6 +362,9 @@ namespace Game.ShopView
             if (_resourceShopButton != null)
                 _resourceShopButton.Clicked -= OnResourceShopClicked;
 
+            if (_wardrobeButton != null)
+                _wardrobeButton.Clicked -= OnWardrobeClicked;
+
             if (_dialogStub != null)
             {
                 _dialogStub.ContinueToHypothesesClicked -= OnDialogContinueClicked;
@@ -359,6 +407,7 @@ namespace Game.ShopView
             }
 
             _resourceShopPanel?.DisposeView();
+            _wardrobePanel?.DisposeView();
             _guestWindow?.DisposeView();
             _hud?.DisposeView();
         }
@@ -370,6 +419,40 @@ namespace Game.ShopView
         {
             if (_resourceShopButton != null)
                 _resourceShopButton.SetInteractable(available);
+        }
+
+        /// <summary>
+        /// Включает или отключает доступность кнопки открытия гардероба Хорни.
+        /// </summary>
+        public void SetWardrobeAvailable(bool available)
+        {
+            if (_wardrobeButton != null)
+                _wardrobeButton.SetInteractable(available);
+        }
+
+        /// <summary>
+        /// Обновляет спрайт текущего облика Хорни на экране дня по ключам скина и аутфита.
+        /// </summary>
+        public void SetHorneyAppearance(string skinId, string outfitId)
+        {
+            if (_horneyImage == null)
+                return;
+
+            Sprite sprite = null;
+
+            if (!string.IsNullOrEmpty(outfitId)
+                && _horneyOutfitLooks != null
+                && _horneyOutfitLooks.TryGetEntry(outfitId, out var outfitEntry))
+            {
+                sprite = outfitEntry.ShopSprite;
+            }
+            else if (_horneySkinLooks != null
+                && _horneySkinLooks.TryGetEntry(skinId, out var skinEntry))
+            {
+                sprite = skinEntry.ShopSprite;
+            }
+
+            _horneyImage.sprite = sprite;
         }
 
         /// <summary>
@@ -591,6 +674,11 @@ namespace Game.ShopView
         /// Пробрасывает нажатие общей кнопки-компьютера магазина ресурсов.
         /// </summary>
         private void OnResourceShopClicked(StateButton button) => ResourceShopClicked?.Invoke();
+
+        /// <summary>
+        /// Пробрасывает нажатие кнопки открытия гардероба Хорни.
+        /// </summary>
+        private void OnWardrobeClicked(StateButton button) => WardrobeClicked?.Invoke();
 
         /// <summary>
         /// Пробрасывает нажатие «К гипотезам» заглушки диалога.

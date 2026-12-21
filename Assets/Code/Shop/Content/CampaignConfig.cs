@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Game.Modifiers;
 using UnityEngine;
 
 namespace Game.Shop
@@ -72,6 +73,42 @@ namespace Game.Shop
         private List<string> _fallbackLeaveTextKeys = new List<string>();
 
         /// <summary>
+        /// Модификаторы визита по умолчанию при срабатывании грин-флага предпочтений без индивидуальных правок.
+        /// </summary>
+        [SerializeField, Tooltip("Модификаторы визита по умолчанию для грин-флага (если в правиле не заданы свои).")]
+        private List<ModifierEntry> _defaultGreenFlagModifiers = new List<ModifierEntry>();
+
+        /// <summary>
+        /// Модификаторы визита по умолчанию при срабатывании ред-флага предпочтений без индивидуальных правок.
+        /// </summary>
+        [SerializeField, Tooltip("Модификаторы визита по умолчанию для ред-флага (если в правиле не заданы свои).")]
+        private List<ModifierEntry> _defaultRedFlagModifiers = new List<ModifierEntry>();
+
+        /// <summary>
+        /// Опциональное имя строковой переменной Naninovel для текущего SkinId Хорни (пусто — не передаётся).
+        /// </summary>
+        [SerializeField, Tooltip("Опциональное имя строковой переменной Naninovel для текущего скина Хорни (пусто — не писать).")]
+        private string _horneySkinVariableName;
+
+        /// <summary>
+        /// Опциональное имя строковой переменной Naninovel для текущего OutfitId Хорни (пусто — не передаётся).
+        /// </summary>
+        [SerializeField, Tooltip("Опциональное имя строковой переменной Naninovel для текущего аутфита Хорни (пусто — не писать).")]
+        private string _horneyOutfitVariableName;
+
+        /// <summary>
+        /// Опциональное имя булевой переменной Naninovel факта срабатывания грин-флага текущего гостя (пусто — не передаётся).
+        /// </summary>
+        [SerializeField, Tooltip("Опциональное имя булевой переменной Naninovel для грин-флага текущего гостя (пусто — не писать).")]
+        private string _guestGreenFlagVariableName;
+
+        /// <summary>
+        /// Опциональное имя булевой переменной Naninovel факта срабатывания ред-флага текущего гостя (пусто — не передаётся).
+        /// </summary>
+        [SerializeField, Tooltip("Опциональное имя булевой переменной Naninovel для ред-флага текущего гостя (пусто — не писать).")]
+        private string _guestRedFlagVariableName;
+
+        /// <summary>
         /// Упорядоченный список биомов кампании.
         /// </summary>
         public IReadOnlyList<BiomeConfig> Biomes => _biomes;
@@ -122,6 +159,36 @@ namespace Game.Shop
         public IReadOnlyList<string> FallbackLeaveTextKeys => _fallbackLeaveTextKeys;
 
         /// <summary>
+        /// Модификаторы визита по умолчанию при срабатывании грин-флага.
+        /// </summary>
+        public IReadOnlyList<ModifierEntry> DefaultGreenFlagModifiers => _defaultGreenFlagModifiers;
+
+        /// <summary>
+        /// Модификаторы визита по умолчанию при срабатывании ред-флага.
+        /// </summary>
+        public IReadOnlyList<ModifierEntry> DefaultRedFlagModifiers => _defaultRedFlagModifiers;
+
+        /// <summary>
+        /// Опциональное имя строковой переменной Naninovel для текущего скина Хорни.
+        /// </summary>
+        public string HorneySkinVariableName => _horneySkinVariableName ?? string.Empty;
+
+        /// <summary>
+        /// Опциональное имя строковой переменной Naninovel для текущего аутфита Хорни.
+        /// </summary>
+        public string HorneyOutfitVariableName => _horneyOutfitVariableName ?? string.Empty;
+
+        /// <summary>
+        /// Опциональное имя булевой переменной Naninovel для грин-флага текущего гостя.
+        /// </summary>
+        public string GuestGreenFlagVariableName => _guestGreenFlagVariableName ?? string.Empty;
+
+        /// <summary>
+        /// Опциональное имя булевой переменной Naninovel для ред-флага текущего гостя.
+        /// </summary>
+        public string GuestRedFlagVariableName => _guestRedFlagVariableName ?? string.Empty;
+
+        /// <summary>
         /// Заполняет поля кампании программно (используется при сборке контента и в автопроверках).
         /// </summary>
         public void Configure(
@@ -134,7 +201,13 @@ namespace Game.Shop
             IEnumerable<string> fallbackLeaveTextKeys,
             bool disableTimerForStoryGuests = true,
             float minServiceTimeSeconds = 5f,
-            float maxTimerTickDeltaSeconds = 0.25f)
+            float maxTimerTickDeltaSeconds = 0.25f,
+            IEnumerable<ModifierEntry> defaultGreenFlagModifiers = null,
+            IEnumerable<ModifierEntry> defaultRedFlagModifiers = null,
+            string horneySkinVariableName = "",
+            string horneyOutfitVariableName = "",
+            string guestGreenFlagVariableName = "",
+            string guestRedFlagVariableName = "")
         {
             _biomes = biomes != null ? new List<BiomeConfig>(biomes) : new List<BiomeConfig>();
             _refuseVariableName = refuseVariableName ?? string.Empty;
@@ -150,6 +223,16 @@ namespace Game.Shop
             _fallbackLeaveTextKeys = fallbackLeaveTextKeys != null
                 ? new List<string>(fallbackLeaveTextKeys)
                 : new List<string>();
+            _defaultGreenFlagModifiers = defaultGreenFlagModifiers != null
+                ? new List<ModifierEntry>(defaultGreenFlagModifiers)
+                : new List<ModifierEntry>();
+            _defaultRedFlagModifiers = defaultRedFlagModifiers != null
+                ? new List<ModifierEntry>(defaultRedFlagModifiers)
+                : new List<ModifierEntry>();
+            _horneySkinVariableName = horneySkinVariableName ?? string.Empty;
+            _horneyOutfitVariableName = horneyOutfitVariableName ?? string.Empty;
+            _guestGreenFlagVariableName = guestGreenFlagVariableName ?? string.Empty;
+            _guestRedFlagVariableName = guestRedFlagVariableName ?? string.Empty;
         }
     }
 }

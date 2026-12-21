@@ -482,11 +482,14 @@ MonoBehaviour:
   _campaignConfig: {fileID: 11400000, guid: 5a9df75bd33f1364db5d34a58bc848ef, type: 2}
   _ingredientCatalog: {fileID: 11400000, guid: 35a4de90279626c4fa4cc41a7f54fe14, type: 2}
   _economyConfig: {fileID: 11400000, guid: 45e797512eb299e4a9968c197f76c4f3, type: 2}
+  _horneyAppearanceCatalog: {fileID: 11400000, guid: 06a5c255720c66743b186a605ce4c1d9, type: 2}
   _biomeLooks: {fileID: 11400000, guid: 03a2ca7f4d45bf4428432abb1cd30a2d, type: 2}
   _guestLooks: {fileID: 11400000, guid: 9b370d8c3c796df4c9b8e28dbb35a17d, type: 2}
   _productLooks: {fileID: 11400000, guid: e0411fea17a52b64cba38cd7ab656b69, type: 2}
   _productVariantLooks: {fileID: 11400000, guid: 414ddaad5443ca746b281043c30cbcbd, type: 2}
   _ingredientLooks: {fileID: 11400000, guid: f1294164feb7d494ebf158d0db4bf3e9, type: 2}
+  _horneySkinLooks: {fileID: 11400000, guid: 043edf8098790ea43b665d493a772c23, type: 2}
+  _horneyOutfitLooks: {fileID: 11400000, guid: bdb00274d7680d640b14425c49ed4cef, type: 2}
   _shopDaySceneName: ShopDay
   _mainMenu: {fileID: 778165490}
   _pause: {fileID: 1504292818}

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using Game.Appearance;
 using Game.Economy;
 using Game.Host;
 using Game.Ids;
@@ -51,6 +52,11 @@ namespace Game.Entry
         [SerializeField] private EconomyConfig _economyConfig;
 
         /// <summary>
+        /// Каталог скинов и аутфитов Хорни в правилах.
+        /// </summary>
+        [SerializeField] private HorneyAppearanceCatalog _horneyAppearanceCatalog;
+
+        /// <summary>
         /// Каталог внешнего вида и названий биомов.
         /// </summary>
         [SerializeField] private BiomeLookCatalog _biomeLooks;
@@ -74,6 +80,16 @@ namespace Game.Entry
         /// Каталог внешности и подсказок ингредиентов.
         /// </summary>
         [SerializeField] private IngredientLookCatalog _ingredientLooks;
+
+        /// <summary>
+        /// Каталог внешнего вида и подсказок скинов Хорни.
+        /// </summary>
+        [SerializeField] private HorneySkinLookCatalog _horneySkinLooks;
+
+        /// <summary>
+        /// Каталог внешнего вида и подсказок аутфитов Хорни.
+        /// </summary>
+        [SerializeField] private HorneyOutfitLookCatalog _horneyOutfitLooks;
 
         /// <summary>
         /// Имя аддитивной сцены рабочего дня магазина в Build Settings.
@@ -183,6 +199,10 @@ namespace Game.Entry
                     ? _economyConfig.CreateStartingSnapshot()
                     : new InventorySnapshot();
                 host.AttachSection(new InventorySection(startingInventory));
+                var startingWardrobe = _horneyAppearanceCatalog != null
+                    ? _horneyAppearanceCatalog.CreateStartingSnapshot()
+                    : new WardrobeSnapshot();
+                host.AttachSection(new WardrobeSection(startingWardrobe));
 
                 _mainMenuController = new MainMenuController(host, _mainMenu, _confirmDialog, _confirmNewGameKey);
                 _pauseController = new PauseController(host, _pause, _escape);
@@ -193,11 +213,14 @@ namespace Game.Entry
                     _campaignConfig,
                     _ingredientCatalog,
                     _economyConfig,
+                    _horneyAppearanceCatalog,
                     _biomeLooks,
                     _guestLooks,
                     _productLooks,
                     _productVariantLooks,
                     _ingredientLooks,
+                    _horneySkinLooks,
+                    _horneyOutfitLooks,
                     _shopDaySceneName,
                     _errorDialog,
                     _errorSaveUnreadableKey,

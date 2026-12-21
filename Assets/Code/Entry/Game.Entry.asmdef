@@ -8,6 +8,7 @@
         "Game.Novel",
         "Game.MainMenu",
         "Game.Economy",
+        "Game.Appearance",
         "Game.Modifiers",
         "Game.Shop",
         "Game.ShopView",

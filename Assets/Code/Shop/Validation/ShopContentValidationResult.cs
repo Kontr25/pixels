@@ -19,7 +19,9 @@ namespace Game.Shop
             Dictionary<string, HashSet<string>> participatingGuestSkins,
             HashSet<string> participatingProductIds,
             HashSet<string> participatingVariantIds = null,
-            HashSet<string> participatingIngredientIds = null)
+            HashSet<string> participatingIngredientIds = null,
+            HashSet<string> participatingHorneySkinIds = null,
+            HashSet<string> participatingHorneyOutfitIds = null)
         {
             Problems = problems;
             ParticipatingBiomeIds = participatingBiomeIds;
@@ -27,6 +29,8 @@ namespace Game.Shop
             ParticipatingProductIds = participatingProductIds;
             ParticipatingVariantIds = participatingVariantIds ?? new HashSet<string>(StringComparer.Ordinal);
             ParticipatingIngredientIds = participatingIngredientIds ?? new HashSet<string>(StringComparer.Ordinal);
+            ParticipatingHorneySkinIds = participatingHorneySkinIds ?? new HashSet<string>(StringComparer.Ordinal);
+            ParticipatingHorneyOutfitIds = participatingHorneyOutfitIds ?? new HashSet<string>(StringComparer.Ordinal);
         }
 
         /// <summary>
@@ -58,6 +62,16 @@ namespace Game.Shop
         /// Задействованные в рецептах товаров и вариантов ключи ингредиентов для перекрёстной сверки с каталогом экономики.
         /// </summary>
         public IReadOnlyCollection<string> ParticipatingIngredientIds { get; }
+
+        /// <summary>
+        /// Задействованные в предпочтениях гостей и заказов ключи скинов Хорни для перекрёстной сверки с каталогом внешности.
+        /// </summary>
+        public IReadOnlyCollection<string> ParticipatingHorneySkinIds { get; }
+
+        /// <summary>
+        /// Задействованные в предпочтениях гостей и заказов ключи аутфитов Хорни для перекрёстной сверки с каталогом внешности.
+        /// </summary>
+        public IReadOnlyCollection<string> ParticipatingHorneyOutfitIds { get; }
 
         /// <summary>
         /// Прошёл ли контент проверку без единой ошибки.

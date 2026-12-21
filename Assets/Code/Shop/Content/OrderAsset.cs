@@ -77,6 +77,12 @@ namespace Game.Shop
         private List<ModifierEntry> _visitModifiers = new List<ModifierEntry>();
 
         /// <summary>
+        /// Опциональные предпочтения внешности Хорни (грин-флаги и ред-флаги) для этого конкретного заказа.
+        /// </summary>
+        [SerializeField, Tooltip("Опциональные предпочтения внешности Хорни (грин-флаги и ред-флаги) на уровне заказа.")]
+        private List<GuestAppearancePreference> _appearancePreferences = new List<GuestAppearancePreference>();
+
+        /// <summary>
         /// Уникальный идентификатор заказа.
         /// </summary>
         public string Id => _id;
@@ -132,6 +138,11 @@ namespace Game.Shop
         public IReadOnlyList<ModifierEntry> VisitModifiers => _visitModifiers;
 
         /// <summary>
+        /// Опциональные предпочтения внешности Хорни (грин-флаги и ред-флаги) на уровне этого заказа.
+        /// </summary>
+        public IReadOnlyList<GuestAppearancePreference> AppearancePreferences => _appearancePreferences;
+
+        /// <summary>
         /// Возвращает действующий список товаров для указанной гипотезы: свой список гипотезы, если он не пуст,
         /// иначе общий список товаров заказа.
         /// </summary>
@@ -157,7 +168,8 @@ namespace Game.Shop
             IEnumerable<string> leaveScenes,
             IEnumerable<OrderHypothesis> hypotheses,
             IEnumerable<OrderProductOption> defaultProducts,
-            IEnumerable<ModifierEntry> visitModifiers = null)
+            IEnumerable<ModifierEntry> visitModifiers = null,
+            IEnumerable<GuestAppearancePreference> appearancePreferences = null)
         {
             _id = id;
             _dialogScene = dialogScene ?? string.Empty;
@@ -174,6 +186,9 @@ namespace Game.Shop
             _visitModifiers = visitModifiers != null
                 ? new List<ModifierEntry>(visitModifiers)
                 : new List<ModifierEntry>();
+            _appearancePreferences = appearancePreferences != null
+                ? new List<GuestAppearancePreference>(appearancePreferences)
+                : new List<GuestAppearancePreference>();
         }
     }
 }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Game.Appearance;
 using Game.Economy;
 using Game.Ids;
 using Game.Shop;
@@ -35,8 +36,70 @@ namespace Game.Entry
         }
 
         /// <summary>
-        /// Выполняет полную сквозную проверку кампании, экономики, рецептов, вариантов товаров и всех каталогов вида.
+        /// Выполняет полную сквозную проверку кампании, экономики, внешности Хорни, перекрёстных ссылок
+        /// предпочтений, всех каталогов вида и глобальной уникальности ключей всех 5 каталогов подсказок.
         /// Пустой список означает, что игра готова к запуску.
+        /// </summary>
+        public static List<string> ValidateCampaign(
+            IdCatalog idCatalog,
+            GuestCatalog guestCatalog,
+            CampaignConfig campaignConfig,
+            IngredientCatalog ingredientCatalog,
+            EconomyConfig economyConfig,
+            HorneyAppearanceCatalog appearanceCatalog,
+            BiomeLookCatalog biomeLooks,
+            GuestLookCatalog guestLooks,
+            ProductLookCatalog productLooks,
+            ProductVariantLookCatalog variantLooks,
+            IngredientLookCatalog ingredientLooks,
+            HorneySkinLookCatalog horneySkinLooks,
+            HorneyOutfitLookCatalog horneyOutfitLooks)
+        {
+            var result = ShopContentValidator.Validate(idCatalog, guestCatalog, campaignConfig);
+            var problems = new List<string>(result.Problems);
+
+            var extraIdCheck = idCatalog != null ? new IdCheck(idCatalog) : null;
+            ValidateEconomy(
+                ingredientCatalog,
+                economyConfig,
+                result.ParticipatingIngredientIds,
+                extraIdCheck,
+                problems);
+            ValidateAppearance(
+                appearanceCatalog,
+                result.ParticipatingHorneySkinIds,
+                result.ParticipatingHorneyOutfitIds,
+                extraIdCheck,
+                problems);
+
+            if (extraIdCheck != null && extraIdCheck.HasProblems)
+            {
+                for (var index = 0; index < extraIdCheck.Problems.Count; index++)
+                    problems.Add($"Неизвестный ключ: {extraIdCheck.Problems[index]}");
+            }
+
+            ValidateBaseLooks(result, biomeLooks, guestLooks, productLooks, problems);
+            ValidateVariantLooks(result.ParticipatingVariantIds, variantLooks, problems);
+            ValidateIngredientLooks(ingredientCatalog, ingredientLooks, problems);
+            ValidateHorneyLooks(appearanceCatalog, horneySkinLooks, horneyOutfitLooks, problems);
+            ValidateTooltipIdUniqueness(
+                result.ParticipatingProductIds,
+                result.ParticipatingVariantIds,
+                ingredientCatalog,
+                appearanceCatalog,
+                productLooks,
+                variantLooks,
+                ingredientLooks,
+                horneySkinLooks,
+                horneyOutfitLooks,
+                problems);
+
+            return problems;
+        }
+
+        /// <summary>
+        /// Выполняет полную сквозную проверку кампании, экономики, рецептов, вариантов товаров и базовых каталогов вида
+        /// (перегрузка без каталога внешности Хорни).
         /// </summary>
         public static List<string> ValidateCampaign(
             IdCatalog idCatalog,
@@ -74,9 +137,12 @@ namespace Game.Entry
                 result.ParticipatingProductIds,
                 result.ParticipatingVariantIds,
                 ingredientCatalog,
+                null,
                 productLooks,
                 variantLooks,
                 ingredientLooks,
+                null,
+                null,
                 problems);
 
             return problems;
@@ -234,22 +300,120 @@ namespace Game.Entry
         }
 
         /// <summary>
-        /// Проверяет глобальную уникальность идентификаторов между товарами, вариантами и ингредиентами
-        /// как в логических каталогах, так и в трёх каталогах подсказок (Inv-6).
+        /// Проверяет каталог внешности Хорни и перекрёстные ссылки предпочтений гостей и заказов на скины и аутфиты.
+        /// </summary>
+        private static void ValidateAppearance(
+            HorneyAppearanceCatalog appearanceCatalog,
+            IReadOnlyCollection<string> preferenceSkinIds,
+            IReadOnlyCollection<string> preferenceOutfitIds,
+            IdCheck idCheck,
+            List<string> problems)
+        {
+            AppearanceContentValidator.CollectProblems(appearanceCatalog, idCheck, problems);
+
+            if (appearanceCatalog == null)
+                return;
+
+            if (preferenceSkinIds != null)
+            {
+                foreach (var skinId in preferenceSkinIds)
+                {
+                    if (!appearanceCatalog.TryGetSkin(skinId, out _))
+                        problems.Add(
+                            $"Предпочтение гостя/заказа ссылается на скин Хорни '{skinId}', которого нет в HorneyAppearanceCatalog '{appearanceCatalog.name}'.");
+                }
+            }
+
+            if (preferenceOutfitIds != null)
+            {
+                foreach (var outfitId in preferenceOutfitIds)
+                {
+                    if (!appearanceCatalog.TryGetOutfit(outfitId, out _, out _))
+                        problems.Add(
+                            $"Предпочтение гостя/заказа ссылается на аутфит Хорни '{outfitId}', которого нет в HorneyAppearanceCatalog '{appearanceCatalog.name}'.");
+                }
+            }
+        }
+
+        /// <summary>
+        /// Проверяет оба каталога вида Хорни и 100%-е покрытие всех скинов и аутфитов из <see cref="HorneyAppearanceCatalog"/>.
+        /// </summary>
+        private static void ValidateHorneyLooks(
+            HorneyAppearanceCatalog appearanceCatalog,
+            HorneySkinLookCatalog skinLooks,
+            HorneyOutfitLookCatalog outfitLooks,
+            List<string> problems)
+        {
+            if (skinLooks == null)
+                problems.Add("Не задан каталог вида и подсказок скинов Хорни (HorneySkinLookCatalog).");
+            else
+                skinLooks.CollectProblems(problems);
+
+            if (outfitLooks == null)
+                problems.Add("Не задан каталог вида и подсказок аутфитов Хорни (HorneyOutfitLookCatalog).");
+            else
+                outfitLooks.CollectProblems(problems);
+
+            if (appearanceCatalog == null || appearanceCatalog.Skins == null)
+                return;
+
+            var skins = appearanceCatalog.Skins;
+
+            for (var skinIndex = 0; skinIndex < skins.Count; skinIndex++)
+            {
+                var skin = skins[skinIndex];
+
+                if (skin == null)
+                    continue;
+
+                if (skinLooks != null
+                    && !string.IsNullOrWhiteSpace(skin.Id)
+                    && !skinLooks.TryGetEntry(skin.Id, out _))
+                {
+                    problems.Add(
+                        $"HorneySkinLookCatalog '{skinLooks.name}': нет записи внешнего вида для скина Хорни '{skin.Id}'.");
+                }
+
+                if (outfitLooks == null || skin.Outfits == null)
+                    continue;
+
+                for (var outfitIndex = 0; outfitIndex < skin.Outfits.Count; outfitIndex++)
+                {
+                    var outfit = skin.Outfits[outfitIndex];
+
+                    if (outfit != null
+                        && !string.IsNullOrWhiteSpace(outfit.Id)
+                        && !outfitLooks.TryGetEntry(outfit.Id, out _))
+                    {
+                        problems.Add(
+                            $"HorneyOutfitLookCatalog '{outfitLooks.name}': нет записи внешнего вида для аутфита Хорни '{outfit.Id}'.");
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Проверяет глобальную уникальность идентификаторов между товарами, вариантами, ингредиентами,
+        /// скинами и аутфитами Хорни во всех 5 каталогах подсказок и логических каталогах (Inv-2).
         /// </summary>
         private static void ValidateTooltipIdUniqueness(
             IReadOnlyCollection<string> productIds,
             IReadOnlyCollection<string> variantIds,
             IngredientCatalog ingredientCatalog,
+            HorneyAppearanceCatalog appearanceCatalog,
             ProductLookCatalog productLooks,
             ProductVariantLookCatalog variantLooks,
             IngredientLookCatalog ingredientLooks,
+            HorneySkinLookCatalog horneySkinLooks,
+            HorneyOutfitLookCatalog horneyOutfitLooks,
             List<string> problems)
         {
             var seenCatalogOwners = new Dictionary<string, string>(StringComparer.Ordinal);
             RegisterTooltipCatalogIds(productLooks, seenCatalogOwners, problems);
             RegisterTooltipCatalogIds(variantLooks, seenCatalogOwners, problems);
             RegisterTooltipCatalogIds(ingredientLooks, seenCatalogOwners, problems);
+            RegisterTooltipCatalogIds(horneySkinLooks, seenCatalogOwners, problems);
+            RegisterTooltipCatalogIds(horneyOutfitLooks, seenCatalogOwners, problems);
 
             var seenDomainOwners = new Dictionary<string, string>(StringComparer.Ordinal);
             RegisterDomainIds(productIds, "товар (ProductId)", seenDomainOwners, problems);
@@ -268,6 +432,37 @@ namespace Game.Entry
                 }
 
                 RegisterDomainIds(ingredientIds, "ингредиент (IngredientId)", seenDomainOwners, problems);
+            }
+
+            if (appearanceCatalog != null && appearanceCatalog.Skins != null)
+            {
+                var skinIds = new List<string>(appearanceCatalog.Skins.Count);
+                var outfitIds = new List<string>();
+
+                for (var skinIndex = 0; skinIndex < appearanceCatalog.Skins.Count; skinIndex++)
+                {
+                    var skin = appearanceCatalog.Skins[skinIndex];
+
+                    if (skin == null)
+                        continue;
+
+                    if (!string.IsNullOrWhiteSpace(skin.Id))
+                        skinIds.Add(skin.Id);
+
+                    if (skin.Outfits == null)
+                        continue;
+
+                    for (var outfitIndex = 0; outfitIndex < skin.Outfits.Count; outfitIndex++)
+                    {
+                        var outfit = skin.Outfits[outfitIndex];
+
+                        if (outfit != null && !string.IsNullOrWhiteSpace(outfit.Id))
+                            outfitIds.Add(outfit.Id);
+                    }
+                }
+
+                RegisterDomainIds(skinIds, "скин Хорни (HorneySkinId)", seenDomainOwners, problems);
+                RegisterDomainIds(outfitIds, "аутфит Хорни (HorneyOutfitId)", seenDomainOwners, problems);
             }
         }
 

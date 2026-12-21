@@ -50,6 +50,16 @@ namespace Game.Ids
         /// <summary>
         /// Ключ визуального варианта товара.
         /// </summary>
-        ProductVariant = 8
+        ProductVariant = 8,
+
+        /// <summary>
+        /// Ключ скина внешности Хорни.
+        /// </summary>
+        HorneySkin = 9,
+
+        /// <summary>
+        /// Ключ аутфита внешности Хорни.
+        /// </summary>
+        HorneyOutfit = 10
     }
 }

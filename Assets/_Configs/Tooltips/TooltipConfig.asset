@@ -17,6 +17,8 @@ MonoBehaviour:
   - {fileID: 11400000, guid: e0411fea17a52b64cba38cd7ab656b69, type: 2}
   - {fileID: 11400000, guid: f1294164feb7d494ebf158d0db4bf3e9, type: 2}
   - {fileID: 11400000, guid: 414ddaad5443ca746b281043c30cbcbd, type: 2}
+  - {fileID: 11400000, guid: 043edf8098790ea43b665d493a772c23, type: 2}
+  - {fileID: 11400000, guid: bdb00274d7680d640b14425c49ed4cef, type: 2}
   _showDelay: 0
   _anchorOffset: 8
   _screenPadding: {x: 16, y: 16}

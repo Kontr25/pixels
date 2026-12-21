@@ -59,6 +59,11 @@ MonoBehaviour:
     - ing_secret_spice
   - _name: ProductVariants
     _ids: []
+  - _name: HorneySkins
+    _ids:
+    - horney_skin_01
+  - _name: HorneyOutfits
+    _ids: []
   _bindings:
   - _field: 0
     _categories:
@@ -87,3 +92,9 @@ MonoBehaviour:
   - _field: 8
     _categories:
     - ProductVariants
+  - _field: 9
+    _categories:
+    - HorneySkins
+  - _field: 10
+    _categories:
+    - HorneyOutfits
