@@ -5,7 +5,7 @@ using Game.Ids;
 using UnityEditor;
 using UnityEngine;
 
-namespace Game.Tools.Inspector
+namespace Game.Tools.Inspector.Editor
 {
     /// <summary>
     /// Таблица соответствия «полное имя типа + имя поля → вид идентификатора» для выпадающих списков Odin.

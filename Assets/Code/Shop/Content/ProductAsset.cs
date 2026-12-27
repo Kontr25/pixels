@@ -35,20 +35,26 @@ namespace Game.Shop
         /// </summary>
         public string Id => _id;
 
+        /// <summary>Доступ к коллекции BaseRecipe без команд изменения.</summary>
+        private ReadOnlyListCache<RecipeIngredient> _baseRecipeView;
+
+        /// <summary>Доступ к коллекции Variants без команд изменения.</summary>
+        private ReadOnlyListCache<ProductVariantDefinition> _variantsView;
+
         /// <summary>
         /// Базовый рецепт расхода ингредиентов (только чтение).
         /// </summary>
-        public IReadOnlyList<RecipeIngredient> BaseRecipe => _baseRecipe;
+        public IReadOnlyList<RecipeIngredient> BaseRecipe => _baseRecipeView.Read(_baseRecipe);
 
         /// <summary>
         /// Список визуальных вариантов товара (только чтение).
         /// </summary>
-        public IReadOnlyList<ProductVariantDefinition> Variants => _variants;
+        public IReadOnlyList<ProductVariantDefinition> Variants => _variantsView.Read(_variants);
 
         /// <summary>
         /// Задаёт идентификатор товара программно (используется при создании ассета и в проверках).
         /// </summary>
-        public void Configure(string id)
+        internal void Configure(string id)
         {
             _id = id;
         }
@@ -56,7 +62,7 @@ namespace Game.Shop
         /// <summary>
         /// Задаёт идентификатор, базовый рецепт и варианты товара программно (для создания ассетов и проверок).
         /// </summary>
-        public void Configure(
+        internal void Configure(
             string id,
             IEnumerable<RecipeIngredient> baseRecipe,
             IEnumerable<ProductVariantDefinition> variants = null)

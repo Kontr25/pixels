@@ -4,7 +4,7 @@ using Sirenix.OdinInspector.Editor;
 using UnityEditor;
 using UnityEngine;
 
-namespace Game.Tools.Inspector
+namespace Game.Tools.Inspector.Editor
 {
     /// <summary>
     /// Рисует строковое поле идентификатора выпадающим списком из каталога в инспекторе Odin.

@@ -83,6 +83,7 @@ namespace Game.Node06.Tests
             Host = new GameHost(new MemoryScenePlayer(), Data.StartingData, Storage, new ShopNoRepeatSection(),
                 Progress, Inventory, new WardrobeSection(Data.AppearanceCatalog.CreateStartingSnapshot()));
             View = new GameObject("Экран теста").AddComponent<ShopDayView>();
+            AttachPanels(View);
             Hud = View.gameObject.AddComponent<ShopHudView>();
             Coins = Label("_coinsValueText");
             Lust = Label("_lustValueText");
@@ -142,26 +143,57 @@ namespace Game.Node06.Tests
         public static object Read(object target, string field) =>
             target.GetType().GetField(field, Fields).GetValue(target);
 
+        /// <summary>Назначает настоящие источники ввода без загрузки сцены.</summary>
+        public static void AttachPanels(ShopDayView view)
+        {
+            SetField(view, "_dialogStub", view.gameObject.AddComponent<DialogStubPanelView>());
+            SetField(view, "_hypothesisPanel", view.gameObject.AddComponent<HypothesisPanelView>());
+            SetField(view, "_productPanel", view.gameObject.AddComponent<ProductPanelView>());
+            SetField(view, "_craftStub", view.gameObject.AddComponent<CraftStubPanelView>());
+            SetField(view, "_reactionStub", view.gameObject.AddComponent<ReactionStubPanelView>());
+            SetField(view, "_dayEndPanel", view.gameObject.AddComponent<DayEndPanelView>());
+        }
+
+        /// <summary>Находит событие на панели текущей фазы.</summary>
+        private Delegate Input(string name)
+        {
+            switch (name)
+            {
+                case "DialogContinueClicked": return (Delegate)Read(View.DialogStub, nameof(View.DialogStub.ContinueToHypothesesClicked));
+                case "DialogRefuseClicked": return (Delegate)Read(View.DialogStub, nameof(View.DialogStub.RefuseClicked));
+                case "HypothesisSlotClicked": return (Delegate)Read(View.HypothesisPanel, nameof(View.HypothesisPanel.SlotClicked));
+                case "HypothesisConfirmClicked": return (Delegate)Read(View.HypothesisPanel, nameof(View.HypothesisPanel.ConfirmClicked));
+                case "ProductSlotClicked": return (Delegate)Read(View.ProductPanel, nameof(View.ProductPanel.SlotClicked));
+                case "ReleaseGuestClicked": return (Delegate)Read(View.ProductPanel, nameof(View.ProductPanel.ReleaseGuestClicked));
+                case "CraftSucceedClicked": return (Delegate)Read(View.CraftStub, nameof(View.CraftStub.SucceedClicked));
+                case "CraftFailClicked": return (Delegate)Read(View.CraftStub, nameof(View.CraftStub.FailClicked));
+                case "ReactionContinueClicked": return (Delegate)Read(View.ReactionStub, nameof(View.ReactionStub.ContinueClicked));
+                case "ContinueNextDayClicked": return (Delegate)Read(View.DayEndPanel, nameof(View.DayEndPanel.ContinueNextDayClicked));
+                case "ExitToMenuClicked": return (Delegate)Read(View.DayEndPanel, nameof(View.DayEndPanel.ExitToMenuClicked));
+                default: return (Delegate)Read(View, name);
+            }
+        }
+
         /// <summary>Считает подписки на событие ввода.</summary>
-        public int Listeners(string name) => (Read(View, name) as Delegate)?.GetInvocationList().Length ?? 0;
+        public int Listeners(string name) => Input(name)?.GetInvocationList().Length ?? 0;
 
         /// <summary>Подаёт одно действие, проверяя отсутствие второго цикла.</summary>
         public void Click(string name, params object[] args)
         {
             Assert.AreEqual(1, Listeners(name), name);
-            ((Delegate)Read(View, name)).DynamicInvoke(args);
+            Input(name).DynamicInvoke(args);
         }
 
         /// <summary>Доводит один визит от приглашения до подтверждения реакции.</summary>
         public void Serve()
         {
             Click(nameof(View.NextGuestClicked));
-            Click(nameof(View.DialogContinueClicked));
-            Click(nameof(View.HypothesisSlotClicked), 0);
-            Click(nameof(View.HypothesisConfirmClicked));
-            Click(nameof(View.ProductSlotClicked), 0);
-            Click(nameof(View.CraftSucceedClicked));
-            Click(nameof(View.ReactionContinueClicked));
+            Click("DialogContinueClicked");
+            Click("HypothesisSlotClicked", 0);
+            Click("HypothesisConfirmClicked");
+            Click("ProductSlotClicked", 0);
+            Click("CraftSucceedClicked");
+            Click("ReactionContinueClicked");
         }
 
         /// <summary>Освобождает временный экран и подписчиков.</summary>

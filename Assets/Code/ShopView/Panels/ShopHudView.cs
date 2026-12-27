@@ -1,5 +1,6 @@
 using System.Globalization;
 using Game.Player;
+using Game.Shop;
 using StarterKit.Localization;
 using StarterKit.UI;
 using TMPro;
@@ -96,6 +97,51 @@ namespace Game.ShopView
         /// <summary>Источник баланса, подключаемый независимо от подписки на язык.</summary>
         private PlayerCurrencies _currencies;
 
+        /// <summary>Показания подключённого визита без команд модели.</summary>
+        private ServiceIndicators _service;
+
+        /// <summary>Отключает предыдущего гостя и сразу рисует данные нового.</summary>
+        public void BindService(ServiceIndicators service)
+        {
+            if (_service != null)
+            {
+                _service.MoodChanged -= RefreshMood;
+                _service.TimerChanged -= RefreshTimer;
+            }
+
+            _service = service;
+            if (service == null)
+            {
+                HideMood();
+                HideTimer();
+                return;
+            }
+
+            service.MoodChanged += RefreshMood;
+            service.TimerChanged += RefreshTimer;
+            RefreshMood();
+            RefreshTimer();
+        }
+
+        /// <summary>Рисует настроение текущего гостя.</summary>
+        private void RefreshMood()
+        {
+            if (_service != null)
+                SetMood(_service.Mood, _service.MoodMax);
+        }
+
+        /// <summary>Отображает только активный отсчёт.</summary>
+        private void RefreshTimer()
+        {
+            if (_service == null)
+                return;
+
+            if (_service.IsRunning)
+                SetTimer(_service.Remaining, _service.Duration);
+            else
+                HideTimer();
+        }
+
         /// <summary>
         /// Кэшировано ли предыдущее отображённое состояние таймера.
         /// </summary>
@@ -162,6 +208,8 @@ namespace Game.ShopView
         public void DisposeView()
         {
             BindCurrencies(null);
+            if (_service != null)
+                BindService(null);
             if (!_prepared)
                 return;
 
@@ -191,7 +239,7 @@ namespace Game.ShopView
         /// <summary>
         /// Обновляет отображение монет и похоти игрока.
         /// </summary>
-        public void SetCurrencies(int coins, int lust)
+        private void SetCurrencies(int coins, int lust)
         {
             if (_coinsValueText != null)
                 _coinsValueText.text = coins.ToString(CultureInfo.InvariantCulture);

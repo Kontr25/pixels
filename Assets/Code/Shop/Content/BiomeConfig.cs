@@ -39,15 +39,21 @@ namespace Game.Shop
         /// </summary>
         public string BiomeId => _biomeId;
 
+        /// <summary>Доступ к коллекции RegularGuestIds без команд изменения.</summary>
+        private ReadOnlyListCache<string> _regularGuestIdsView;
+
+        /// <summary>Доступ к коллекции Days без команд изменения.</summary>
+        private ReadOnlyListCache<ShopDayConfig> _daysView;
+
         /// <summary>
         /// Пул допустимых рядовых типов гостей этого биома.
         /// </summary>
-        public IReadOnlyList<string> RegularGuestIds => _regularGuestIds;
+        public IReadOnlyList<string> RegularGuestIds => _regularGuestIdsView.Read(_regularGuestIds);
 
         /// <summary>
         /// Упорядоченный список рабочих дней биома.
         /// </summary>
-        public IReadOnlyList<ShopDayConfig> Days => _days;
+        public IReadOnlyList<ShopDayConfig> Days => _daysView.Read(_days);
 
         /// <summary>
         /// Базовое время обслуживания одного гостя в биоме в секундах (0 — без таймера).
@@ -57,7 +63,7 @@ namespace Game.Shop
         /// <summary>
         /// Заполняет поля биома программно (используется при сборке контента и в автопроверках).
         /// </summary>
-        public void Configure(
+        internal void Configure(
             string biomeId,
             IEnumerable<string> regularGuestIds,
             IEnumerable<ShopDayConfig> days,

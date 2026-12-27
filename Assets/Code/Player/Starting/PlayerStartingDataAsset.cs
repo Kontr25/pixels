@@ -33,7 +33,7 @@ namespace Game.Player
         /// <summary>
         /// Задаёт стартовые значения валют программно (используется при создании ассета и в проверках).
         /// </summary>
-        public void Configure(int startingCoins, int startingLust)
+        internal void Configure(int startingCoins, int startingLust)
         {
             _startingCoins = startingCoins < 0 ? 0 : startingCoins;
             _startingLust = startingLust < 0 ? 0 : startingLust;

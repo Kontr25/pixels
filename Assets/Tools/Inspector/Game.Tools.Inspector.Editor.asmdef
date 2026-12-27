@@ -1,6 +1,6 @@
 {
     "name": "Game.Tools.Inspector.Editor",
-    "rootNamespace": "Game.Tools.Inspector",
+    "rootNamespace": "Game.Tools.Inspector.Editor",
     "references": [
         "Game.Ids"
     ],

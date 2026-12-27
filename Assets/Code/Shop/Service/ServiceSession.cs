@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Game.Modifiers;
 
 namespace Game.Shop
 {
@@ -70,6 +69,9 @@ namespace Game.Shop
         /// </summary>
         public event Action StateChanged;
 
+        /// <summary>Сообщает об изменении настроения после применения штрафа.</summary>
+        internal event Action MoodChanged;
+
         /// <summary>
         /// Обслуживаемый заказ.
         /// </summary>
@@ -105,15 +107,26 @@ namespace Game.Shop
         /// </summary>
         public int SelectedHypothesisIndex { get; private set; }
 
-        /// <summary>
-        /// Индексы отброшенных неверных гипотез.
-        /// </summary>
-        public IReadOnlyCollection<int> RejectedHypothesisIndices => _rejectedHypothesisIndices;
+        /// <summary>Время ограничено до начала реакции или отказа.</summary>
+        public bool CanTimeout => Phase == ServicePhase.Dialog
+            || Phase == ServicePhase.HypothesisSelection
+            || Phase == ServicePhase.ProductSelection
+            || Phase == ServicePhase.Crafting;
 
-        /// <summary>
-        /// Индексы отброшенных неверных товаров.
-        /// </summary>
-        public IReadOnlyCollection<int> RejectedProductIndices => _rejectedProductIndices;
+        /// <summary>Можно ли подтвердить выделенную гипотезу.</summary>
+        public bool CanConfirmHypothesis => Phase == ServicePhase.HypothesisSelection
+            && SelectedHypothesisIndex >= 0 && SelectedHypothesisIndex < Order.Hypotheses.Count
+            && !IsHypothesisRejected(SelectedHypothesisIndex);
+
+        /// <summary>Проверяет блокировку уже отклонённой гипотезы.</summary>
+        public bool IsHypothesisRejected(int index) => _rejectedHypothesisIndices.Contains(index);
+
+        /// <summary>Проверяет блокировку уже отклонённого товара.</summary>
+        public bool IsProductRejected(int index) => _rejectedProductIndices.Contains(index);
+
+        /// <summary>Допускает выбор существующего товара до проверки склада.</summary>
+        public bool CanSelectProduct(int index) => Phase == ServicePhase.ProductSelection
+            && index >= 0 && index < ActiveProducts.Count && !IsProductRejected(index);
 
         /// <summary>
         /// Подтверждённая гипотеза (заполнена начиная с этапа выбора товара).
@@ -153,15 +166,7 @@ namespace Game.Shop
 
             if (refused && Order.CanRefuse)
             {
-                Outcome = new ServiceOutcome(
-                    ServiceResultKind.Refused,
-                    string.Empty,
-                    -Order.RefuseCoinsPenalty,
-                    -Order.RefuseLustPenalty,
-                    string.Empty,
-                    string.Empty,
-                    string.Empty,
-                    string.Empty);
+                Outcome = ServiceOutcome.Refusal(Order);
                 Phase = ServicePhase.Refused;
                 StateChanged?.Invoke();
                 return;
@@ -199,14 +204,10 @@ namespace Game.Shop
         /// </summary>
         public void ConfirmHypothesis()
         {
-            if (Phase != ServicePhase.HypothesisSelection)
+            if (!CanConfirmHypothesis)
                 return;
 
             var index = SelectedHypothesisIndex;
-
-            if (index < 0 || index >= Order.Hypotheses.Count || _rejectedHypothesisIndices.Contains(index))
-                return;
-
             var hypothesis = Order.Hypotheses[index];
 
             if (hypothesis.Role == DeductionOptionRole.Wrong)
@@ -230,10 +231,7 @@ namespace Game.Shop
         /// </summary>
         public void SelectProduct(int index)
         {
-            if (Phase != ServicePhase.ProductSelection)
-                return;
-
-            if (index < 0 || index >= ActiveProducts.Count || _rejectedProductIndices.Contains(index))
+            if (!CanSelectProduct(index))
                 return;
 
             var option = ActiveProducts[index];
@@ -277,35 +275,8 @@ namespace Game.Shop
                 return;
             }
 
-            var isIdeal = ChosenHypothesis.Role == DeductionOptionRole.Priority
-                || ChosenProductOption.Role == DeductionOptionRole.Priority;
-            var multiplier = isIdeal ? (double)_campaignConfig.PriorityRewardMultiplier : 1d;
-            var baseCoins = ChosenProductOption.CoinsReward * multiplier;
-            var baseLust = ChosenProductOption.LustReward * multiplier;
-            var coins = ModifierEvaluator.EvaluateRoundedInt(
-                baseCoins,
-                _visitParameters.CoinsPercentSum,
-                _visitParameters.CoinsFlatSum,
-                0,
-                int.MaxValue);
-            var lust = ModifierEvaluator.EvaluateRoundedInt(
-                baseLust,
-                _visitParameters.LustPercentSum,
-                _visitParameters.LustFlatSum,
-                0,
-                int.MaxValue);
-
-            Outcome = new ServiceOutcome(
-                isIdeal ? ServiceResultKind.SuccessIdeal : ServiceResultKind.SuccessRegular,
-                ChosenProductOption.Product.Id,
-                coins,
-                lust,
-                ChosenProductOption.ReactionScene,
-                ChosenProductOption.ExtraDialogScene,
-                string.Empty,
-                string.Empty,
-                ChosenProductOption.VariantId,
-                craftResult.ConsumedIngredients);
+            Outcome = ServiceOutcome.Success(ChosenHypothesis, ChosenProductOption,
+                _campaignConfig, _visitParameters, craftResult);
             Phase = ServicePhase.Reaction;
             StateChanged?.Invoke();
         }
@@ -330,12 +301,7 @@ namespace Game.Shop
         /// </summary>
         public bool FailByTimeout()
         {
-            var canTimeout = Phase == ServicePhase.Dialog
-                || Phase == ServicePhase.HypothesisSelection
-                || Phase == ServicePhase.ProductSelection
-                || Phase == ServicePhase.Crafting;
-
-            if (!canTimeout)
+            if (!CanTimeout)
                 return false;
 
             EnterFailureReaction(ServiceResultKind.FailedTimeout, Array.Empty<RecipeIngredient>());
@@ -351,10 +317,7 @@ namespace Game.Shop
             if (Phase != ServicePhase.Reaction || Outcome == null)
                 return;
 
-            Phase = Outcome.ResultKind == ServiceResultKind.SuccessRegular
-                || Outcome.ResultKind == ServiceResultKind.SuccessIdeal
-                ? ServicePhase.Completed
-                : ServicePhase.Failed;
+            Phase = Outcome.IsSuccess ? ServicePhase.Completed : ServicePhase.Failed;
             StateChanged?.Invoke();
         }
 
@@ -363,10 +326,14 @@ namespace Game.Shop
         /// </summary>
         private void ApplyWrongChoicePenalty()
         {
+            var previousMood = Mood;
             Mood = Math.Max(0, Mood - _visitParameters.WrongChoiceMoodPenalty);
 
             if (Mood == 0)
                 EnterFailureReaction(ServiceResultKind.FailedMood, Array.Empty<RecipeIngredient>());
+
+            if (previousMood != Mood)
+                MoodChanged?.Invoke();
         }
 
         /// <summary>
@@ -376,55 +343,9 @@ namespace Game.Shop
             ServiceResultKind failureKind,
             IReadOnlyList<RecipeIngredient> consumedIngredients)
         {
-            var leaveScene = PickRandomNonEmpty(
-                Order.LeaveScenes,
-                Guest.DefaultLeaveScenes,
-                _campaignConfig.FallbackLeaveScenes);
-            var leaveTextKey = string.IsNullOrEmpty(leaveScene)
-                ? PickRandomNonEmpty(Guest.DefaultLeaveTextKeys, _campaignConfig.FallbackLeaveTextKeys)
-                : string.Empty;
-
-            Outcome = new ServiceOutcome(
-                failureKind,
-                ChosenProductOption != null && ChosenProductOption.Product != null
-                    ? ChosenProductOption.Product.Id
-                    : string.Empty,
-                -Order.FailCoinsPenalty,
-                -Order.FailLustPenalty,
-                string.Empty,
-                string.Empty,
-                leaveScene,
-                leaveTextKey,
-                ChosenProductOption != null ? ChosenProductOption.VariantId : string.Empty,
-                consumedIngredients);
+            Outcome = ServiceOutcome.Failure(Order, Guest, _campaignConfig, ChosenProductOption,
+                _random, failureKind, consumedIngredients);
             Phase = ServicePhase.Reaction;
-        }
-
-        /// <summary>
-        /// Выбирает случайную непустую строку из первого непустого источника по порядку приоритета.
-        /// </summary>
-        private string PickRandomNonEmpty(params IReadOnlyList<string>[] sources)
-        {
-            var candidates = new List<string>();
-
-            for (var sourceIndex = 0; sourceIndex < sources.Length; sourceIndex++)
-            {
-                var source = sources[sourceIndex];
-
-                if (source == null)
-                    continue;
-
-                candidates.Clear();
-
-                for (var index = 0; index < source.Count; index++)
-                    if (!string.IsNullOrWhiteSpace(source[index]))
-                        candidates.Add(source[index]);
-
-                if (candidates.Count > 0)
-                    return candidates[_random.Next(candidates.Count)];
-            }
-
-            return string.Empty;
         }
     }
 }

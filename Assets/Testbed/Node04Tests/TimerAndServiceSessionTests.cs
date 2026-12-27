@@ -337,8 +337,8 @@ namespace Game.Node04.Tests
         /// </summary>
         private static void RaiseDialogContinue(ShopDayView view)
         {
-            var field = typeof(ShopDayView).GetField("DialogContinueClicked", BindingFlags.Instance | BindingFlags.NonPublic);
-            ((Action)field.GetValue(view))?.Invoke();
+            var field = typeof(DialogStubPanelView).GetField("ContinueToHypothesesClicked", BindingFlags.Instance | BindingFlags.NonPublic);
+            ((Action)field.GetValue(view.DialogStub))?.Invoke();
         }
 
         /// <summary>
@@ -346,10 +346,10 @@ namespace Game.Node04.Tests
         /// </summary>
         private static void RaiseHypothesisSelectAndConfirm(ShopDayView view, int index)
         {
-            var slotField = typeof(ShopDayView).GetField("HypothesisSlotClicked", BindingFlags.Instance | BindingFlags.NonPublic);
-            ((Action<int>)slotField.GetValue(view))?.Invoke(index);
-            var confirmField = typeof(ShopDayView).GetField("HypothesisConfirmClicked", BindingFlags.Instance | BindingFlags.NonPublic);
-            ((Action)confirmField.GetValue(view))?.Invoke();
+            var slotField = typeof(HypothesisPanelView).GetField("SlotClicked", BindingFlags.Instance | BindingFlags.NonPublic);
+            ((Action<int>)slotField.GetValue(view.HypothesisPanel))?.Invoke(index);
+            var confirmField = typeof(HypothesisPanelView).GetField("ConfirmClicked", BindingFlags.Instance | BindingFlags.NonPublic);
+            ((Action)confirmField.GetValue(view.HypothesisPanel))?.Invoke();
         }
 
         /// <summary>
@@ -357,8 +357,8 @@ namespace Game.Node04.Tests
         /// </summary>
         private static void RaiseProductClick(ShopDayView view, int index)
         {
-            var slotField = typeof(ShopDayView).GetField("ProductSlotClicked", BindingFlags.Instance | BindingFlags.NonPublic);
-            ((Action<int>)slotField.GetValue(view))?.Invoke(index);
+            var slotField = typeof(ProductPanelView).GetField("SlotClicked", BindingFlags.Instance | BindingFlags.NonPublic);
+            ((Action<int>)slotField.GetValue(view.ProductPanel))?.Invoke(index);
         }
 
         /// <summary>
@@ -366,8 +366,8 @@ namespace Game.Node04.Tests
         /// </summary>
         private static void RaiseReactionContinue(ShopDayView view)
         {
-            var field = typeof(ShopDayView).GetField("ReactionContinueClicked", BindingFlags.Instance | BindingFlags.NonPublic);
-            ((Action)field.GetValue(view))?.Invoke();
+            var field = typeof(ReactionStubPanelView).GetField("ContinueClicked", BindingFlags.Instance | BindingFlags.NonPublic);
+            ((Action)field.GetValue(view.ReactionStub))?.Invoke();
         }
 
         /// <summary>

@@ -113,7 +113,7 @@ namespace Game.ShopView
                 }
 
                 var item = items[index];
-                var icon = ResolveIcon(item, productLooks, variantLooks);
+                var icon = ProductLookCatalog.Resolve(item.ProductId, item.VariantId, productLooks, variantLooks, out _);
                 _slots[index].Set(item.TooltipId, icon, item.State, item.RecipeLines);
             }
 
@@ -122,27 +122,6 @@ namespace Game.ShopView
 
             if (_releaseGuestButton != null)
                 _releaseGuestButton.SetInteractable(canReleaseGuest);
-        }
-
-        /// <summary>
-        /// Подбирает иконку для слота товара: у варианта из каталога вариантов или у базового товара.
-        /// </summary>
-        private static Sprite ResolveIcon(
-            ProductSlotViewData item,
-            ProductLookCatalog productLooks,
-            ProductVariantLookCatalog variantLooks)
-        {
-            if (!string.IsNullOrEmpty(item.VariantId)
-                && variantLooks != null
-                && variantLooks.TryGetEntry(item.VariantId, out var variantEntry))
-            {
-                return variantEntry.Icon;
-            }
-
-            if (productLooks != null && productLooks.TryGetEntry(item.ProductId, out var productEntry))
-                return productEntry.Icon;
-
-            return null;
         }
 
         /// <summary>

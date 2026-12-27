@@ -50,11 +50,6 @@ namespace Game.Shop
         public int CompletedOffset { get; }
 
         /// <summary>
-        /// Разрезолвленные визиты текущей сессии.
-        /// </summary>
-        public IReadOnlyList<PlannedVisit> Visits => _visits;
-
-        /// <summary>
         /// Общее число визитов в дне с учётом уже завершённых до восстановления.
         /// </summary>
         public int TotalVisits => CompletedOffset + _visits.Count;

@@ -167,9 +167,12 @@ namespace Game.Shop
         /// </summary>
         public bool DisableTimer => _disableTimer;
 
+        /// <summary>Доступ к коллекции VisitModifiers без команд изменения.</summary>
+        private ReadOnlyListCache<ModifierEntry> _visitModifiersView;
+
         /// <summary>
         /// Необязательные модификаторы параметров этого фиксированного визита.
         /// </summary>
-        public IReadOnlyList<ModifierEntry> VisitModifiers => _visitModifiers;
+        public IReadOnlyList<ModifierEntry> VisitModifiers => _visitModifiersView.Read(_visitModifiers);
     }
 }

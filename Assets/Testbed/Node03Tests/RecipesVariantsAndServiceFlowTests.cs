@@ -4,7 +4,7 @@ using Game.Entry;
 using Game.Ids;
 using Game.Shop;
 using Game.ShopView;
-using Game.Tools.Inspector;
+using Game.Tools.Inspector.Editor;
 using NUnit.Framework;
 using StarterKit.Tooltips;
 using UnityEditor;
@@ -270,10 +270,10 @@ namespace Game.Node03.Tests
             var moodBefore = session.Mood;
             session.SelectProduct(0);
             Assert.AreEqual(moodBefore - fixture.Campaign.WrongChoiceMoodPenalty, session.Mood);
-            Assert.IsTrue(((HashSet<int>)session.RejectedProductIndices).Contains(0));
+            Assert.IsTrue(session.IsProductRejected(0));
 
             var inventory = new InventorySection();
-            var slot0State = ((HashSet<int>)session.RejectedProductIndices).Contains(0)
+            var slot0State = session.IsProductRejected(0)
                 ? ProductSlotState.Rejected
                 : RecipeEconomyRules.HasIngredients(new[] { new IngredientAmount("ing_1", 2) }, inventory)
                     ? ProductSlotState.Available

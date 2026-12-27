@@ -46,7 +46,7 @@ namespace Game.ShopView
         /// <summary>
         /// Вариации внешности и имён гостя.
         /// </summary>
-        public IReadOnlyList<GuestSkinLook> Skins => _skins;
+        public IReadOnlyList<GuestSkinLook> Skins => _skins.AsReadOnly();
 
         /// <summary>
         /// Ищет вариацию внешности по идентификатору скина.

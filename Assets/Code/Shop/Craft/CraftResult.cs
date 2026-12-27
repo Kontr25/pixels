@@ -19,7 +19,7 @@ namespace Game.Shop
             Outcome = outcome;
             ConsumedIngredients = outcome == CraftOutcomeKind.Cancelled || consumedIngredients == null
                 ? Array.Empty<RecipeIngredient>()
-                : consumedIngredients;
+                : new List<RecipeIngredient>(consumedIngredients).AsReadOnly();
         }
 
         /// <summary>

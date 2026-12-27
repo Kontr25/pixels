@@ -117,30 +117,45 @@ namespace Game.Shop
         /// </summary>
         public int FailLustPenalty => _failLustPenalty;
 
+        /// <summary>Доступ к коллекции LeaveScenes без команд изменения.</summary>
+        private ReadOnlyListCache<string> _leaveScenesView;
+
+        /// <summary>Доступ к коллекции Hypotheses без команд изменения.</summary>
+        private ReadOnlyListCache<OrderHypothesis> _hypothesesView;
+
+        /// <summary>Доступ к коллекции DefaultProducts без команд изменения.</summary>
+        private ReadOnlyListCache<OrderProductOption> _defaultProductsView;
+
+        /// <summary>Доступ к коллекции VisitModifiers без команд изменения.</summary>
+        private ReadOnlyListCache<ModifierEntry> _visitModifiersView;
+
         /// <summary>
         /// Сцены ухода при провале для этого заказа.
         /// </summary>
-        public IReadOnlyList<string> LeaveScenes => _leaveScenes;
+        public IReadOnlyList<string> LeaveScenes => _leaveScenesView.Read(_leaveScenes);
+
+        /// <summary>Доступ к коллекции AppearancePreferences без команд изменения.</summary>
+        private ReadOnlyListCache<GuestAppearancePreference> _appearancePreferencesView;
 
         /// <summary>
         /// Варианты гипотез заказа.
         /// </summary>
-        public IReadOnlyList<OrderHypothesis> Hypotheses => _hypotheses;
+        public IReadOnlyList<OrderHypothesis> Hypotheses => _hypothesesView.Read(_hypotheses);
 
         /// <summary>
         /// Общий список товаров заказа.
         /// </summary>
-        public IReadOnlyList<OrderProductOption> DefaultProducts => _defaultProducts;
+        public IReadOnlyList<OrderProductOption> DefaultProducts => _defaultProductsView.Read(_defaultProducts);
 
         /// <summary>
         /// Необязательные модификаторы параметров визита, заданные на уровне этого заказа.
         /// </summary>
-        public IReadOnlyList<ModifierEntry> VisitModifiers => _visitModifiers;
+        public IReadOnlyList<ModifierEntry> VisitModifiers => _visitModifiersView.Read(_visitModifiers);
 
         /// <summary>
         /// Опциональные предпочтения внешности Хорни (грин-флаги и ред-флаги) на уровне этого заказа.
         /// </summary>
-        public IReadOnlyList<GuestAppearancePreference> AppearancePreferences => _appearancePreferences;
+        public IReadOnlyList<GuestAppearancePreference> AppearancePreferences => _appearancePreferencesView.Read(_appearancePreferences);
 
         /// <summary>
         /// Возвращает действующий список товаров для указанной гипотезы: свой список гипотезы, если он не пуст,
@@ -151,13 +166,13 @@ namespace Game.Shop
             if (hypothesis != null && hypothesis.Products != null && hypothesis.Products.Count > 0)
                 return hypothesis.Products;
 
-            return _defaultProducts;
+            return DefaultProducts;
         }
 
         /// <summary>
         /// Заполняет поля заказа программно (используется при создании ассетов и в проверках).
         /// </summary>
-        public void Configure(
+        internal void Configure(
             string id,
             string dialogScene,
             bool canRefuse,

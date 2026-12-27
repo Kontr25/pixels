@@ -36,7 +36,7 @@ namespace Game.Ids
         /// <summary>
         /// Список найденных расхождений.
         /// </summary>
-        public IReadOnlyList<string> Problems => _problems;
+        public IReadOnlyList<string> Problems => _problems.AsReadOnly();
 
         /// <summary>
         /// Сверяет один ключ. Источник называет ассет и поле, чтобы сразу было понятно, где править.
@@ -52,36 +52,6 @@ namespace Game.Ids
                 : $"его ждали в категориях: {Join(categories)}";
 
             _problems.Add($"'{id}' — {source}: {where}");
-        }
-
-        /// <summary>
-        /// Сверяет все ключи списка.
-        /// </summary>
-        public void CheckAll(IdFieldKind field, IReadOnlyList<string> ids, string source)
-        {
-            if (ids == null)
-                return;
-
-            for (var index = 0; index < ids.Count; index++)
-                Check(field, ids[index], source);
-        }
-
-        /// <summary>
-        /// Складывает найденные расхождения в одно сообщение. Пусто, если расхождений нет.
-        /// </summary>
-        public string Report()
-        {
-            if (_problems.Count == 0)
-                return string.Empty;
-
-            var text = new StringBuilder();
-            text.Append("Ключей контента нет в каталоге '").Append(_catalog.name).Append("' — ")
-                .Append(_problems.Count).Append(':');
-
-            for (var index = 0; index < _problems.Count; index++)
-                text.AppendLine().Append("  • ").Append(_problems[index]);
-
-            return text.ToString();
         }
 
         /// <summary>

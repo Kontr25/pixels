@@ -108,10 +108,13 @@ namespace Game.Shop
         [SerializeField, Tooltip("Опциональное имя булевой переменной Naninovel для ред-флага текущего гостя (пусто — не писать).")]
         private string _guestRedFlagVariableName;
 
+        /// <summary>Доступ к коллекции Biomes без команд изменения.</summary>
+        private ReadOnlyListCache<BiomeConfig> _biomesView;
+
         /// <summary>
         /// Упорядоченный список биомов кампании.
         /// </summary>
-        public IReadOnlyList<BiomeConfig> Biomes => _biomes;
+        public IReadOnlyList<BiomeConfig> Biomes => _biomesView.Read(_biomes);
 
         /// <summary>
         /// Имя булевой переменной отказа в сценариях.
@@ -143,30 +146,42 @@ namespace Game.Shop
         /// </summary>
         public float MinServiceTimeSeconds => _minServiceTimeSeconds;
 
+        /// <summary>Доступ к коллекции FallbackLeaveScenes без команд изменения.</summary>
+        private ReadOnlyListCache<string> _fallbackLeaveScenesView;
+
+        /// <summary>Доступ к коллекции FallbackLeaveTextKeys без команд изменения.</summary>
+        private ReadOnlyListCache<string> _fallbackLeaveTextKeysView;
+
+        /// <summary>Доступ к коллекции DefaultGreenFlagModifiers без команд изменения.</summary>
+        private ReadOnlyListCache<ModifierEntry> _defaultGreenFlagModifiersView;
+
         /// <summary>
         /// Верхний предел шага одного тика таймера (в секундах).
         /// </summary>
         public float MaxTimerTickDeltaSeconds => _maxTimerTickDeltaSeconds;
 
+        /// <summary>Доступ к коллекции DefaultRedFlagModifiers без команд изменения.</summary>
+        private ReadOnlyListCache<ModifierEntry> _defaultRedFlagModifiersView;
+
         /// <summary>
         /// Общие запасные сцены ухода.
         /// </summary>
-        public IReadOnlyList<string> FallbackLeaveScenes => _fallbackLeaveScenes;
+        public IReadOnlyList<string> FallbackLeaveScenes => _fallbackLeaveScenesView.Read(_fallbackLeaveScenes);
 
         /// <summary>
         /// Общие запасные ключи реплик ухода.
         /// </summary>
-        public IReadOnlyList<string> FallbackLeaveTextKeys => _fallbackLeaveTextKeys;
+        public IReadOnlyList<string> FallbackLeaveTextKeys => _fallbackLeaveTextKeysView.Read(_fallbackLeaveTextKeys);
 
         /// <summary>
         /// Модификаторы визита по умолчанию при срабатывании грин-флага.
         /// </summary>
-        public IReadOnlyList<ModifierEntry> DefaultGreenFlagModifiers => _defaultGreenFlagModifiers;
+        public IReadOnlyList<ModifierEntry> DefaultGreenFlagModifiers => _defaultGreenFlagModifiersView.Read(_defaultGreenFlagModifiers);
 
         /// <summary>
         /// Модификаторы визита по умолчанию при срабатывании ред-флага.
         /// </summary>
-        public IReadOnlyList<ModifierEntry> DefaultRedFlagModifiers => _defaultRedFlagModifiers;
+        public IReadOnlyList<ModifierEntry> DefaultRedFlagModifiers => _defaultRedFlagModifiersView.Read(_defaultRedFlagModifiers);
 
         /// <summary>
         /// Опциональное имя строковой переменной Naninovel для текущего скина Хорни.
@@ -191,7 +206,7 @@ namespace Game.Shop
         /// <summary>
         /// Заполняет поля кампании программно (используется при сборке контента и в автопроверках).
         /// </summary>
-        public void Configure(
+        internal void Configure(
             IEnumerable<BiomeConfig> biomes,
             string refuseVariableName,
             int moodMax,

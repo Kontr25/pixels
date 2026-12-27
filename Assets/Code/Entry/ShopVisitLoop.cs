@@ -88,9 +88,6 @@ namespace Game.Entry
                     return false;
 
                 view.ClearGuest();
-                view.HideMood();
-                view.HideTimer();
-                AppearanceSceneVariablesSync.ResetPreferenceFlags(_host, _campaignConfig);
 
                 if (isFinalCampaignComplete)
                 {

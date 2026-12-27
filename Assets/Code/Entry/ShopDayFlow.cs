@@ -112,8 +112,7 @@ namespace Game.Entry
             view.SetBiomeAndDay(context.Biome.BiomeId, context.DayIndex + 1, context.Biome.Days.Count);
             view.SetGuestCounter(completedVisitsCount, context.Session.TotalVisits);
             view.ClearGuest();
-            view.HideMood();
-            view.HideTimer();
+            view.BindService(null);
         }
 
         /// <summary>

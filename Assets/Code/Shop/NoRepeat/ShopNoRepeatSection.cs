@@ -24,7 +24,7 @@ namespace Game.Shop
         /// <summary>
         /// Стартовое плоское состояние раздела для новой игры.
         /// </summary>
-        private static readonly string EmptyPayload = JsonUtility.ToJson(new PayloadData());
+        private static readonly string EmptyPayload = JsonUtility.ToJson(new ShopNoRepeatSnapshot());
 
         /// <summary>
         /// Префикс ключа колоды заказов конкретного типа гостя.
@@ -47,17 +47,12 @@ namespace Game.Shop
         public string Key => SectionKey;
 
         /// <summary>Тип снимка для проверки полей до восстановления раздела.</summary>
-        public System.Type PayloadType => typeof(PayloadData);
+        public System.Type PayloadType => typeof(ShopNoRepeatSnapshot);
 
         /// <summary>
         /// Стартовое состояние раздела для новой игры (пустой набор колод).
         /// </summary>
         public string StartingPayload => EmptyPayload;
-
-        /// <summary>
-        /// Текущие состояния колод (только для чтения).
-        /// </summary>
-        public IReadOnlyList<NoRepeatPoolState> Pools => _pools;
 
         /// <summary>
         /// Формирует составной ключ колоды заказов для указанного типа гостя.
@@ -129,7 +124,7 @@ namespace Game.Shop
         /// </summary>
         public string WritePayload()
         {
-            var data = new PayloadData { Pools = _pools };
+            var data = new ShopNoRepeatSnapshot { Pools = _pools };
             return JsonUtility.ToJson(data);
         }
 
@@ -146,7 +141,7 @@ namespace Game.Shop
 
             try
             {
-                var data = JsonUtility.FromJson<PayloadData>(payload);
+                var data = JsonUtility.FromJson<ShopNoRepeatSnapshot>(payload);
 
                 if (data?.Pools == null)
                     return;
@@ -177,18 +172,6 @@ namespace Game.Shop
                     return _pools[index];
 
             return null;
-        }
-
-        /// <summary>
-        /// Вспомогательная обёртка списка колод для сериализации через <see cref="JsonUtility"/>.
-        /// </summary>
-        [Serializable]
-        private sealed class PayloadData
-        {
-            /// <summary>
-            /// Сериализуемый список состояний колод.
-            /// </summary>
-            public List<NoRepeatPoolState> Pools = new List<NoRepeatPoolState>();
         }
     }
 }

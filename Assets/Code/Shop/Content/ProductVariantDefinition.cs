@@ -61,9 +61,12 @@ namespace Game.Shop
         /// </summary>
         public ProductVariantRecipeMode RecipeMode => _recipeMode;
 
+        /// <summary>Доступ к коллекции RecipeIngredients без команд изменения.</summary>
+        private ReadOnlyListCache<RecipeIngredient> _recipeIngredientsView;
+
         /// <summary>
         /// Список ингредиентов варианта (только чтение).
         /// </summary>
-        public IReadOnlyList<RecipeIngredient> RecipeIngredients => _recipeIngredients;
+        public IReadOnlyList<RecipeIngredient> RecipeIngredients => _recipeIngredientsView.Read(_recipeIngredients);
     }
 }

@@ -46,9 +46,12 @@ namespace Game.Shop
         /// </summary>
         public string SkinId => _skinId ?? string.Empty;
 
+        /// <summary>Доступ к коллекции Modifiers без команд изменения.</summary>
+        private ReadOnlyListCache<ModifierEntry> _modifiersView;
+
         /// <summary>
         /// Модификаторы визита для этого скина гостя.
         /// </summary>
-        public IReadOnlyList<ModifierEntry> Modifiers => _modifiers;
+        public IReadOnlyList<ModifierEntry> Modifiers => _modifiersView.Read(_modifiers);
     }
 }

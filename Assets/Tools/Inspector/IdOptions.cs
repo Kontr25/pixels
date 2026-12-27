@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Game.Ids;
 
-namespace Game.Tools.Inspector
+namespace Game.Tools.Inspector.Editor
 {
     /// <summary>
     /// Кэширует списки допустимых идентификаторов из <see cref="IdCatalogSource"/> для каждого вида поля.

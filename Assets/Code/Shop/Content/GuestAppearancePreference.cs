@@ -75,10 +75,13 @@ namespace Game.Shop
         /// </summary>
         public AppearancePreferenceKind Kind => _kind;
 
+        /// <summary>Доступ к коллекции CustomModifiers без команд изменения.</summary>
+        private ReadOnlyListCache<ModifierEntry> _customModifiersView;
+
         /// <summary>
         /// Индивидуальные модификаторы правила (пусто — применяются дефолты кампании).
         /// </summary>
-        public IReadOnlyList<ModifierEntry> CustomModifiers => _customModifiers;
+        public IReadOnlyList<ModifierEntry> CustomModifiers => _customModifiersView.Read(_customModifiers);
 
         /// <summary>
         /// Проверяет, срабатывает ли это правило для указанных скина и аутфита Хорни.

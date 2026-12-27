@@ -125,6 +125,23 @@ namespace Game.Entry
         /// </summary>
         public bool IsOpen => _isOpen;
 
+        /// <summary>Баланс меняется внутри сделки, склад обновится до итогового уведомления.</summary>
+        internal bool IsChangingBalance { get; private set; }
+
+        /// <summary>Отделяет собственную оплату от внешнего изменения валют.</summary>
+        private void ChangeBalance(int coins, int lust)
+        {
+            IsChangingBalance = true;
+            try
+            {
+                _host.ApplyCurrenciesDelta(coins, lust);
+            }
+            finally
+            {
+                IsChangingBalance = false;
+            }
+        }
+
         /// <summary>
         /// Текущая корзина покупок (только чтение для проверок и диагностики).
         /// </summary>
@@ -415,7 +432,7 @@ namespace Game.Entry
             var committed = _host.ChangeTogether(
                 () =>
                 {
-                    _host.ApplyCurrenciesDelta(-totalCoins, -totalLust);
+                    ChangeBalance(-totalCoins, -totalLust);
                     _host.ChangeSection<InventorySection>(section =>
                     {
                         for (var index = 0; index < purchasedSnapshot.Count; index++)
@@ -454,7 +471,7 @@ namespace Game.Entry
             }
 
             var committed = _host.ChangeTogether(
-                () => _host.ApplyCurrenciesDelta(coinsDelta, lustDelta),
+                () => ChangeBalance(coinsDelta, lustDelta),
                 writeAutosave: true);
 
             if (!committed)
@@ -639,7 +656,8 @@ namespace Game.Entry
         /// </summary>
         private void OnHostCurrenciesChanged(int coins, int lust)
         {
-            RefreshIfOpen();
+            if (!IsChangingBalance)
+                RefreshIfOpen();
         }
 
         /// <summary>

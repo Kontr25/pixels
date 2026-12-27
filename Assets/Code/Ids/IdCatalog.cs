@@ -31,17 +31,17 @@ namespace Game.Ids
         /// <summary>
         /// Категории идентификаторов.
         /// </summary>
-        public IReadOnlyList<IdCategory> Categories => _categories;
+        public IReadOnlyList<IdCategory> Categories => _categories.AsReadOnly();
 
         /// <summary>
         /// Привязки видов полей к категориям.
         /// </summary>
-        public IReadOnlyList<IdFieldBinding> Bindings => _bindings;
+        public IReadOnlyList<IdFieldBinding> Bindings => _bindings.AsReadOnly();
 
         /// <summary>
         /// Заменяет содержимое каталога указанными категориями и привязками (используется при программной сборке).
         /// </summary>
-        public void Configure(IEnumerable<IdCategory> categories, IEnumerable<IdFieldBinding> bindings)
+        internal void Configure(IEnumerable<IdCategory> categories, IEnumerable<IdFieldBinding> bindings)
         {
             _categories = categories != null ? new List<IdCategory>(categories) : new List<IdCategory>();
             _bindings = bindings != null ? new List<IdFieldBinding>(bindings) : new List<IdFieldBinding>();

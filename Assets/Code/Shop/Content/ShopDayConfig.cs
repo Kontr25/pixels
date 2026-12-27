@@ -50,10 +50,13 @@ namespace Game.Shop
         /// </summary>
         public string MorningScene => _morningScene;
 
+        /// <summary>Доступ к коллекции FixedVisits без команд изменения.</summary>
+        private ReadOnlyListCache<FixedVisitSlot> _fixedVisitsView;
+
         /// <summary>
         /// Фиксированные визиты дня (сюжетные и заскриптованные).
         /// </summary>
-        public IReadOnlyList<FixedVisitSlot> FixedVisits => _fixedVisits;
+        public IReadOnlyList<FixedVisitSlot> FixedVisits => _fixedVisitsView.Read(_fixedVisits);
 
         /// <summary>
         /// Минимальное число рядовых гостей из пула биома.
@@ -68,7 +71,7 @@ namespace Game.Shop
         /// <summary>
         /// Заполняет поля конфига дня программно (используется при сборке контента и в автопроверках).
         /// </summary>
-        public void Configure(
+        internal void Configure(
             string dayId,
             string morningScene,
             IEnumerable<FixedVisitSlot> fixedVisits,

@@ -68,40 +68,58 @@ namespace Game.Shop
         /// </summary>
         public GuestClientType ClientType => _clientType;
 
+        /// <summary>Доступ к коллекции AllowedOrders без команд изменения.</summary>
+        private ReadOnlyListCache<OrderAsset> _allowedOrdersView;
+
+        /// <summary>Доступ к коллекции SkinIds без команд изменения.</summary>
+        private ReadOnlyListCache<string> _skinIdsView;
+
+        /// <summary>Доступ к коллекции DefaultLeaveScenes без команд изменения.</summary>
+        private ReadOnlyListCache<string> _defaultLeaveScenesView;
+
+        /// <summary>Доступ к коллекции DefaultLeaveTextKeys без команд изменения.</summary>
+        private ReadOnlyListCache<string> _defaultLeaveTextKeysView;
+
+        /// <summary>Доступ к коллекции SkinModifiers без команд изменения.</summary>
+        private ReadOnlyListCache<GuestSkinModifierRule> _skinModifiersView;
+
         /// <summary>
         /// Пул допустимых заказов этого типа гостя.
         /// </summary>
-        public IReadOnlyList<OrderAsset> AllowedOrders => _allowedOrders;
+        public IReadOnlyList<OrderAsset> AllowedOrders => _allowedOrdersView.Read(_allowedOrders);
+
+        /// <summary>Доступ к коллекции AppearancePreferences без команд изменения.</summary>
+        private ReadOnlyListCache<GuestAppearancePreference> _appearancePreferencesView;
 
         /// <summary>
         /// Список доступных ключей скинов этого типа гостя.
         /// </summary>
-        public IReadOnlyList<string> SkinIds => _skinIds;
+        public IReadOnlyList<string> SkinIds => _skinIdsView.Read(_skinIds);
 
         /// <summary>
         /// Запасные сцены ухода.
         /// </summary>
-        public IReadOnlyList<string> DefaultLeaveScenes => _defaultLeaveScenes;
+        public IReadOnlyList<string> DefaultLeaveScenes => _defaultLeaveScenesView.Read(_defaultLeaveScenes);
 
         /// <summary>
         /// Ключи локализации реплик ухода для заглушки.
         /// </summary>
-        public IReadOnlyList<string> DefaultLeaveTextKeys => _defaultLeaveTextKeys;
+        public IReadOnlyList<string> DefaultLeaveTextKeys => _defaultLeaveTextKeysView.Read(_defaultLeaveTextKeys);
 
         /// <summary>
         /// Опциональные правила модификаторов особых скинов этого гостя.
         /// </summary>
-        public IReadOnlyList<GuestSkinModifierRule> SkinModifiers => _skinModifiers;
+        public IReadOnlyList<GuestSkinModifierRule> SkinModifiers => _skinModifiersView.Read(_skinModifiers);
 
         /// <summary>
         /// Опциональные предпочтения внешности Хорни (грин-флаги и ред-флаги) этого типа гостя.
         /// </summary>
-        public IReadOnlyList<GuestAppearancePreference> AppearancePreferences => _appearancePreferences;
+        public IReadOnlyList<GuestAppearancePreference> AppearancePreferences => _appearancePreferencesView.Read(_appearancePreferences);
 
         /// <summary>
         /// Заполняет поля гостя программно (используется при создании ассетов и в проверках).
         /// </summary>
-        public void Configure(
+        internal void Configure(
             string id,
             GuestClientType clientType,
             IEnumerable<OrderAsset> allowedOrders,

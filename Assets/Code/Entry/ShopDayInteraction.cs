@@ -116,8 +116,8 @@ namespace Game.Entry
                 section.TotalLustDelta,
                 mode));
 
-            view.ContinueNextDayClicked += OnContinueNext;
-            view.ExitToMenuClicked += OnExit;
+            view.DayEndPanel.ContinueNextDayClicked += OnContinueNext;
+            view.DayEndPanel.ExitToMenuClicked += OnExit;
             try
             {
                 view.ShowDayEnd(summary);
@@ -128,8 +128,8 @@ namespace Game.Entry
             }
             finally
             {
-                view.ContinueNextDayClicked -= OnContinueNext;
-                view.ExitToMenuClicked -= OnExit;
+                view.DayEndPanel.ContinueNextDayClicked -= OnContinueNext;
+                view.DayEndPanel.ExitToMenuClicked -= OnExit;
             }
         }
     }

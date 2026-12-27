@@ -5,7 +5,7 @@ using Game.Ids;
 using Game.Modifiers;
 using Game.Shop;
 using Game.ShopView;
-using Game.Tools.Inspector;
+using Game.Tools.Inspector.Editor;
 using NUnit.Framework;
 
 namespace Game.Node06.Tests

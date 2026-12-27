@@ -93,14 +93,14 @@ namespace Game.Entry
                 }
             }
 
-            _view.CraftSucceedClicked += OnSucceed;
-            _view.CraftFailClicked += OnFail;
-            _view.ResourceShopClicked += OnResourceShopClicked;
-            _view.SetResourceShopAvailable(request.OpenResourceShopAsync != null);
-            _view.ShowCraftStub(request.ProductId, request.VariantId);
-
             try
             {
+                _view.CraftStub.SucceedClicked += OnSucceed;
+                _view.CraftStub.FailClicked += OnFail;
+                _view.ResourceShopClicked += OnResourceShopClicked;
+                _view.SetResourceShopAvailable(request.OpenResourceShopAsync != null);
+                _view.ShowCraftStub(request.ProductId, request.VariantId);
+
                 using (cancellationToken.Register(
                     () => completion.TrySetResult(new CraftResult(CraftOutcomeKind.Cancelled))))
                 {
@@ -109,10 +109,10 @@ namespace Game.Entry
             }
             finally
             {
-                _view.SetResourceShopAvailable(false);
-                _view.CraftSucceedClicked -= OnSucceed;
-                _view.CraftFailClicked -= OnFail;
+                _view.CraftStub.SucceedClicked -= OnSucceed;
+                _view.CraftStub.FailClicked -= OnFail;
                 _view.ResourceShopClicked -= OnResourceShopClicked;
+                _view.SetResourceShopAvailable(false);
             }
         }
 
@@ -127,22 +127,8 @@ namespace Game.Entry
             if (recipe == null || recipe.Count == 0)
                 return Array.Empty<RecipeIngredient>();
 
-            var amounts = new List<IngredientAmount>(recipe.Count);
-
-            for (var index = 0; index < recipe.Count; index++)
-            {
-                var line = recipe[index];
-
-                if (line != null && !string.IsNullOrWhiteSpace(line.IngredientId) && line.Amount > 0)
-                    amounts.Add(new IngredientAmount(line.IngredientId, line.Amount));
-            }
-
-            var calculated = ResourceConsumptionCalculator.CalculateConsumption(
-                amounts,
-                request.ResourceConsumptionMultiplier,
-                ResourceRoundingMode.RoundUp,
-                request.FreeIngredientChancePercent,
-                _random);
+            var calculated = ServiceRecipe.Calculate(recipe, request.ResourceConsumptionMultiplier,
+                request.FreeIngredientChancePercent, _random);
             var consumed = new List<RecipeIngredient>(calculated.Count);
 
             for (var index = 0; index < calculated.Count; index++)

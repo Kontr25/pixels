@@ -16,10 +16,13 @@ namespace Game.Shop
         [SerializeField, Tooltip("Список всех ассетов типов гостей магазина.")]
         private List<GuestAsset> _guests = new List<GuestAsset>();
 
+        /// <summary>Доступ к коллекции Guests без команд изменения.</summary>
+        private ReadOnlyListCache<GuestAsset> _guestsView;
+
         /// <summary>
         /// Все зарегистрированные ассеты типов гостей.
         /// </summary>
-        public IReadOnlyList<GuestAsset> Guests => _guests;
+        public IReadOnlyList<GuestAsset> Guests => _guestsView.Read(_guests);
 
         /// <summary>
         /// Ищет ассет гостя по идентификатору. Возвращает пусто, если гость не найден.
@@ -43,7 +46,7 @@ namespace Game.Shop
         /// <summary>
         /// Заполняет список гостей программно (используется при создании ассета и в проверках).
         /// </summary>
-        public void Configure(IEnumerable<GuestAsset> guests)
+        internal void Configure(IEnumerable<GuestAsset> guests)
         {
             _guests = guests != null ? new List<GuestAsset>(guests) : new List<GuestAsset>();
         }

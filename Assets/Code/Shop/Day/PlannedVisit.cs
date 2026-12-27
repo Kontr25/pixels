@@ -117,7 +117,7 @@ namespace Game.Shop
                 if (entry != null)
                     list.Add(entry.Clone());
 
-            return list.Count == 0 ? (IReadOnlyList<ModifierEntry>)Array.Empty<ModifierEntry>() : list;
+            return list.Count == 0 ? (IReadOnlyList<ModifierEntry>)Array.Empty<ModifierEntry>() : list.AsReadOnly();
         }
     }
 }

@@ -20,7 +20,7 @@ namespace Game.ShopView
         /// <summary>
         /// Записи внешнего вида по биомам.
         /// </summary>
-        public IReadOnlyList<BiomeLookEntry> Biomes => _biomes;
+        public IReadOnlyList<BiomeLookEntry> Biomes => _biomes.AsReadOnly();
 
         /// <summary>
         /// Ищет запись внешнего вида биома по его идентификатору.
@@ -83,7 +83,7 @@ namespace Game.ShopView
         /// <summary>
         /// Заполняет записи каталога программно (используется при сборке контента и в автопроверках).
         /// </summary>
-        public void Configure(IEnumerable<BiomeLookEntry> biomes)
+        internal void Configure(IEnumerable<BiomeLookEntry> biomes)
         {
             _biomes = biomes != null ? new List<BiomeLookEntry>(biomes) : new List<BiomeLookEntry>();
         }

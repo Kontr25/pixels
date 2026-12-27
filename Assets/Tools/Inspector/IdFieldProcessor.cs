@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using Sirenix.OdinInspector.Editor;
 
-namespace Game.Tools.Inspector
+namespace Game.Tools.Inspector.Editor
 {
     /// <summary>
     /// Добавляет атрибут выпадающего списка <see cref="IdDropdownAttribute"/> на поля из <see cref="IdFieldTable"/>.

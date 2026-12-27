@@ -3,7 +3,7 @@ using Game.Entry;
 using Game.Ids;
 using Game.Shop;
 using Game.ShopView;
-using Game.Tools.Inspector;
+using Game.Tools.Inspector.Editor;
 using NUnit.Framework;
 using UnityEngine;
 

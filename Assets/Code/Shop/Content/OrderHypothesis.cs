@@ -59,9 +59,12 @@ namespace Game.Shop
         /// </summary>
         public DeductionOptionRole Role => _role;
 
+        /// <summary>Доступ к коллекции Products без команд изменения.</summary>
+        private ReadOnlyListCache<OrderProductOption> _productsView;
+
         /// <summary>
         /// Собственный список товаров гипотезы (может быть пустым).
         /// </summary>
-        public IReadOnlyList<OrderProductOption> Products => _products;
+        public IReadOnlyList<OrderProductOption> Products => _productsView.Read(_products);
     }
 }

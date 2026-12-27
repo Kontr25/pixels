@@ -1,7 +1,7 @@
 using System;
 using Game.Ids;
 
-namespace Game.Tools.Inspector
+namespace Game.Tools.Inspector.Editor
 {
     /// <summary>
     /// Помечает строковое поле идентификатора: инспектор Odin рисует его выпадающим списком из каталога.

@@ -1,7 +1,7 @@
 using Game.Ids;
 using UnityEditor;
 
-namespace Game.Tools.Inspector
+namespace Game.Tools.Inspector.Editor
 {
     /// <summary>
     /// Находит единственный каталог идентификаторов проекта в базе ассетов.

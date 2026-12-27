@@ -23,14 +23,23 @@ namespace Game.Shop
             HashSet<string> participatingHorneySkinIds = null,
             HashSet<string> participatingHorneyOutfitIds = null)
         {
-            Problems = problems;
-            ParticipatingBiomeIds = participatingBiomeIds;
-            ParticipatingGuestSkins = participatingGuestSkins;
-            ParticipatingProductIds = participatingProductIds;
-            ParticipatingVariantIds = participatingVariantIds ?? new HashSet<string>(StringComparer.Ordinal);
-            ParticipatingIngredientIds = participatingIngredientIds ?? new HashSet<string>(StringComparer.Ordinal);
-            ParticipatingHorneySkinIds = participatingHorneySkinIds ?? new HashSet<string>(StringComparer.Ordinal);
-            ParticipatingHorneyOutfitIds = participatingHorneyOutfitIds ?? new HashSet<string>(StringComparer.Ordinal);
+            Problems = new List<string>(problems).AsReadOnly();
+            ParticipatingBiomeIds = CopyIds(participatingBiomeIds);
+            var skins = new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.Ordinal);
+            foreach (var pair in participatingGuestSkins)
+                skins.Add(pair.Key, CopyIds(pair.Value));
+            ParticipatingGuestSkins = new System.Collections.ObjectModel.ReadOnlyDictionary<string, IReadOnlyCollection<string>>(skins);
+            ParticipatingProductIds = CopyIds(participatingProductIds);
+            ParticipatingVariantIds = CopyIds(participatingVariantIds);
+            ParticipatingIngredientIds = CopyIds(participatingIngredientIds);
+            ParticipatingHorneySkinIds = CopyIds(participatingHorneySkinIds);
+            ParticipatingHorneyOutfitIds = CopyIds(participatingHorneyOutfitIds);
+        }
+
+        /// <summary>Отделяет результат от рабочих множеств проверки.</summary>
+        private static IReadOnlyCollection<string> CopyIds(HashSet<string> ids)
+        {
+            return ids == null ? Array.Empty<string>() : new List<string>(ids).AsReadOnly();
         }
 
         /// <summary>
@@ -46,7 +55,7 @@ namespace Game.Shop
         /// <summary>
         /// Задействованные в кампании типы гостей и их ключи скинов для сверки с каталогом внешности гостей.
         /// </summary>
-        public IReadOnlyDictionary<string, HashSet<string>> ParticipatingGuestSkins { get; }
+        public IReadOnlyDictionary<string, IReadOnlyCollection<string>> ParticipatingGuestSkins { get; }
 
         /// <summary>
         /// Задействованные в кампании ключи товаров для сверки с каталогом вида и подсказок товаров.

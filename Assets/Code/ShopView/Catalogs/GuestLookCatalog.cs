@@ -20,7 +20,7 @@ namespace Game.ShopView
         /// <summary>
         /// Записи внешнего вида по типам гостей.
         /// </summary>
-        public IReadOnlyList<GuestLookEntry> Guests => _guests;
+        public IReadOnlyList<GuestLookEntry> Guests => _guests.AsReadOnly();
 
         /// <summary>
         /// Ищет вариацию внешности и имени по идентификатору типа гостя и идентификатору скина.
@@ -79,7 +79,7 @@ namespace Game.ShopView
         /// <summary>
         /// Заполняет записи каталога программно (используется при создании ассета и в проверках).
         /// </summary>
-        public void Configure(IEnumerable<GuestLookEntry> guests)
+        internal void Configure(IEnumerable<GuestLookEntry> guests)
         {
             _guests = guests != null ? new List<GuestLookEntry>(guests) : new List<GuestLookEntry>();
         }

@@ -217,6 +217,7 @@ namespace Game.Node06.Tests
             try
             {
                 var view = viewGo.AddComponent<ShopDayView>();
+                ShopDayRig.AttachPanels(view);
                 var registry = new VisitModifierRegistry();
                 registry.Register(new GuestSkinModifierSource(b.GuestCatalog));
                 registry.Register(new HorneyAppearanceModifierSource(b.AppearanceCatalog));
@@ -278,6 +279,7 @@ namespace Game.Node06.Tests
             try
             {
                 var view = viewGo.AddComponent<ShopDayView>();
+                ShopDayRig.AttachPanels(view);
                 using var controller = new ShopDayController(
                     host,
                     b.IdCatalog,

@@ -27,7 +27,9 @@ namespace Game.Shop
 
             ProductId = productId;
             VariantId = variantId ?? string.Empty;
-            Recipe = recipe ?? Array.Empty<RecipeIngredient>();
+            Recipe = recipe == null || recipe.Count == 0
+                ? Array.Empty<RecipeIngredient>()
+                : new List<RecipeIngredient>(recipe).AsReadOnly();
             OpenResourceShopAsync = openResourceShopAsync;
             ResourceConsumptionMultiplier = float.IsNaN(resourceConsumptionMultiplier)
                 || float.IsInfinity(resourceConsumptionMultiplier)

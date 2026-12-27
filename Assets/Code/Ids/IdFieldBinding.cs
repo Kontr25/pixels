@@ -46,7 +46,7 @@ namespace Game.Ids
         /// <summary>
         /// Названия категорий, из которых поле берёт список.
         /// </summary>
-        public IReadOnlyList<string> Categories => _categories;
+        public IReadOnlyList<string> Categories => _categories.AsReadOnly();
 
         /// <summary>
         /// Дописывает поломки привязки: отсутствие категорий, пустое имя категории и повтор внутри привязки.

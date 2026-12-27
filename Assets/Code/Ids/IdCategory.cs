@@ -47,7 +47,7 @@ namespace Game.Ids
         /// <summary>
         /// Идентификаторы категории.
         /// </summary>
-        public IReadOnlyList<string> Ids => _ids;
+        public IReadOnlyList<string> Ids => _ids.AsReadOnly();
 
         /// <summary>
         /// Есть ли идентификатор в категории.

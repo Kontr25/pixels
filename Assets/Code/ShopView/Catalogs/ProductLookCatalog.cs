@@ -13,6 +13,26 @@ namespace Game.ShopView
     [CreateAssetMenu(menuName = "Game/Shop/Product Look Catalog", fileName = "ProductLookCatalog")]
     public sealed class ProductLookCatalog : TooltipCatalog<ProductLookEntry, StandardTooltipData>
     {
+        /// <summary>Выбирает иконку и имя варианта, при отсутствии записи использует базовый товар.</summary>
+        internal static Sprite Resolve(string productId, string variantId, ProductLookCatalog products,
+            ProductVariantLookCatalog variants, out string nameKey)
+        {
+            if (!string.IsNullOrEmpty(variantId) && variants != null && variants.TryGetEntry(variantId, out var variant))
+            {
+                nameKey = variant.NameKey;
+                return variant.Icon;
+            }
+
+            if (products != null && products.TryGetEntry(productId, out var product))
+            {
+                nameKey = product.NameKey;
+                return product.Icon;
+            }
+
+            nameKey = string.IsNullOrEmpty(variantId) ? productId : variantId;
+            return null;
+        }
+
         /// <summary>
         /// Ищет запись внешнего вида товара по его идентификатору.
         /// </summary>
