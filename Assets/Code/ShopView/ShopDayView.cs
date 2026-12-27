@@ -343,11 +343,18 @@ namespace Game.ShopView
             }
         }
 
+        /// <summary>Подключает баланс к верхней панели, если она есть на экране.</summary>
+        public void BindCurrencies(Game.Player.PlayerCurrencies currencies)
+        {
+            _hud?.BindCurrencies(currencies);
+        }
+
         /// <summary>
         /// Снимает все подписки корневого вида и дочерних панелей.
         /// </summary>
         public void DisposeView()
         {
+            _hud?.DisposeView();
             if (!_prepared)
                 return;
 
@@ -409,7 +416,6 @@ namespace Game.ShopView
             _resourceShopPanel?.DisposeView();
             _wardrobePanel?.DisposeView();
             _guestWindow?.DisposeView();
-            _hud?.DisposeView();
         }
 
         /// <summary>

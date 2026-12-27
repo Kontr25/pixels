@@ -1,5 +1,4 @@
 using System;
-using DG.Tweening;
 using StarterKit.UI;
 using UnityEngine;
 using Vortex.Tools.UI.Attributes;
@@ -59,7 +58,7 @@ namespace Game.MainMenu
         /// <summary>
         /// Активная анимация вращения иконки загрузки.
         /// </summary>
-        private Tween _loadingTween;
+        private readonly LoadingSpinner _spinner = new LoadingSpinner();
 
         /// <summary>
         /// Показывается ли сейчас состояние фоновой загрузки.
@@ -92,9 +91,8 @@ namespace Game.MainMenu
         public void Show(bool canContinue, bool isLoading = false)
         {
             _isVisible = true;
-            _continueSwitcher.Set(canContinue && !isLoading ? VisibilityState.Visible : VisibilityState.Hidden);
+            SetLoading(isLoading, canContinue);
             _visibilitySwitcher.Set(VisibilityState.Visible);
-            ApplyLoading(isLoading);
         }
 
         /// <summary>
@@ -116,8 +114,11 @@ namespace Game.MainMenu
         {
             _isVisible = false;
             _isLoading = false;
-            StopLoadingTween();
-            _loadingSwitcher?.Set(VisibilityState.Hidden);
+            _spinner.Stop();
+
+            if (_loadingSwitcher != null)
+                _loadingSwitcher.Set(VisibilityState.Hidden);
+
             _visibilitySwitcher.Set(VisibilityState.Hidden);
         }
 
@@ -129,44 +130,16 @@ namespace Game.MainMenu
             _isLoading = isLoading;
             _newGameButton.SetInteractable(!isLoading);
             _continueButton.SetInteractable(!isLoading);
-            _loadingSwitcher?.Set(isLoading ? VisibilityState.Visible : VisibilityState.Hidden);
+
+            if (_loadingSwitcher != null)
+                _loadingSwitcher.Set(isLoading ? VisibilityState.Visible : VisibilityState.Hidden);
 
             if (isLoading)
-                StartLoadingTween();
+                _spinner.Start(_loadingIcon, _loadingRotationDuration);
             else
-                StopLoadingTween();
+                _spinner.Stop();
         }
 
-        /// <summary>
-        /// Запускает бесконечное вращение иконки загрузки через DOTween.
-        /// </summary>
-        private void StartLoadingTween()
-        {
-            if (_loadingIcon == null)
-                return;
-
-            if (_loadingTween != null && _loadingTween.IsActive())
-                return;
-
-            _loadingIcon.localRotation = Quaternion.identity;
-            _loadingTween = _loadingIcon
-                .DOLocalRotate(new Vector3(0f, 0f, -360f), _loadingRotationDuration, RotateMode.FastBeyond360)
-                .SetEase(Ease.Linear)
-                .SetLoops(-1, LoopType.Incremental)
-                .SetUpdate(true);
-        }
-
-        /// <summary>
-        /// Останавливает и освобождает активную анимацию вращения иконки загрузки.
-        /// </summary>
-        private void StopLoadingTween()
-        {
-            if (_loadingTween == null)
-                return;
-
-            _loadingTween.Kill();
-            _loadingTween = null;
-        }
 
         /// <summary>
         /// Начинает слушать кнопки.
@@ -179,37 +152,49 @@ namespace Game.MainMenu
         }
 
         /// <summary>
+        /// Останавливает анимацию загрузки при деактивации объекта.
+        /// </summary>
+        private void OnDisable()
+        {
+            _spinner.Stop();
+        }
+
+        /// <summary>
         /// Перестаёт слушать кнопки и останавливает анимацию загрузки.
         /// </summary>
         private void OnDestroy()
         {
-            StopLoadingTween();
+            _spinner.Stop();
             _continueButton.Clicked -= OnContinueClicked;
             _newGameButton.Clicked -= OnNewGameClicked;
             _quitButton.Clicked -= OnQuitClicked;
         }
 
         /// <summary>
-        /// Сообщает о нажатии «Продолжить», если загрузка не активна.
+        /// Сообщает о нажатии «Продолжить», если меню видимо и загрузка не активна.
         /// </summary>
         private void OnContinueClicked(StateButton button)
         {
-            if (!_isLoading)
+            if (_isVisible && !_isLoading)
                 ContinueClicked?.Invoke();
         }
 
         /// <summary>
-        /// Сообщает о нажатии «Новая игра», если загрузка не активна.
+        /// Сообщает о нажатии «Новая игра», если меню видимо и загрузка не активна.
         /// </summary>
         private void OnNewGameClicked(StateButton button)
         {
-            if (!_isLoading)
+            if (_isVisible && !_isLoading)
                 NewGameClicked?.Invoke();
         }
 
         /// <summary>
-        /// Сообщает о нажатии «Выход».
+        /// Сообщает о нажатии «Выход», если меню видимо.
         /// </summary>
-        private void OnQuitClicked(StateButton button) => QuitClicked?.Invoke();
+        private void OnQuitClicked(StateButton button)
+        {
+            if (_isVisible)
+                QuitClicked?.Invoke();
+        }
     }
 }

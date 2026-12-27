@@ -1,4 +1,5 @@
 using System.Globalization;
+using Game.Player;
 using StarterKit.Localization;
 using StarterKit.UI;
 using TMPro;
@@ -92,10 +93,58 @@ namespace Game.ShopView
         /// </summary>
         private bool _prepared;
 
+        /// <summary>Источник баланса, подключаемый независимо от подписки на язык.</summary>
+        private PlayerCurrencies _currencies;
+
+        /// <summary>
+        /// Кэшировано ли предыдущее отображённое состояние таймера.
+        /// </summary>
+        private bool _hasTimerCache;
+
+        /// <summary>
+        /// Последнее отображённое целое число секунд таймера.
+        /// </summary>
+        private int _lastTimerWholeSeconds = -1;
+
+        /// <summary>
+        /// Последнее отображённое дискретное состояние таймера.
+        /// </summary>
+        private ServiceTimerState _lastTimerState = ServiceTimerState.Hidden;
+
         /// <summary>
         /// Порог остатка времени в секундах для переключения таймера в состояние предупреждения.
         /// </summary>
         public float TimerWarningThresholdSeconds => _timerWarningThresholdSeconds;
+
+        /// <summary>Меняет подписку и сразу синхронизирует обе цифры, включая нули.</summary>
+        public void BindCurrencies(PlayerCurrencies currencies)
+        {
+            if (_currencies != currencies)
+            {
+                if (_currencies != null)
+                    _currencies.CurrenciesChanged -= RefreshCurrencies;
+
+                _currencies = currencies;
+                if (_currencies != null)
+                    _currencies.CurrenciesChanged += RefreshCurrencies;
+            }
+
+            if (_currencies != null)
+                RefreshCurrencies(_currencies.Coins, _currencies.Lust);
+        }
+
+        /// <summary>Изолирует ошибку отрисовки от изменения игрока и записи результата.</summary>
+        private void RefreshCurrencies(int coins, int lust)
+        {
+            try
+            {
+                SetCurrencies(coins, lust);
+            }
+            catch (System.Exception exception)
+            {
+                Debug.LogException(exception, this);
+            }
+        }
 
         /// <summary>
         /// Подписывается на смену языка для обновления названия биома.
@@ -109,15 +158,18 @@ namespace Game.ShopView
             TextDictionary.LanguageChanged += RefreshBiomeName;
         }
 
-        /// <summary>
-        /// Снимает подписку на смену языка.
-        /// </summary>
+        /// <summary>Снимает подписки на баланс и язык независимо от порядка подключения.</summary>
         public void DisposeView()
         {
+            BindCurrencies(null);
             if (!_prepared)
                 return;
 
             _prepared = false;
+            _currentBiomeNameKey = string.Empty;
+            _hasTimerCache = false;
+            _lastTimerWholeSeconds = -1;
+            _lastTimerState = ServiceTimerState.Hidden;
             TextDictionary.LanguageChanged -= RefreshBiomeName;
         }
 
@@ -198,12 +250,17 @@ namespace Game.ShopView
             var state = clampedRemaining <= _timerWarningThresholdSeconds
                 ? ServiceTimerState.Warning
                 : ServiceTimerState.Normal;
+            var wholeSeconds = Mathf.CeilToInt(clampedRemaining);
 
-            if (_timerStateSwitcher != null)
+            if ((!_hasTimerCache || _lastTimerState != state) && _timerStateSwitcher != null)
                 _timerStateSwitcher.Set(state);
 
-            if (_timerValueText != null)
-                _timerValueText.text = Mathf.CeilToInt(clampedRemaining).ToString(CultureInfo.InvariantCulture);
+            if ((!_hasTimerCache || _lastTimerWholeSeconds != wholeSeconds) && _timerValueText != null)
+                _timerValueText.text = wholeSeconds.ToString(CultureInfo.InvariantCulture);
+
+            _hasTimerCache = true;
+            _lastTimerState = state;
+            _lastTimerWholeSeconds = wholeSeconds;
 
             if (_timerFillImage != null)
                 _timerFillImage.fillAmount = ratio;
@@ -214,6 +271,10 @@ namespace Game.ShopView
         /// </summary>
         public void HideTimer()
         {
+            _hasTimerCache = false;
+            _lastTimerWholeSeconds = -1;
+            _lastTimerState = ServiceTimerState.Hidden;
+
             if (_timerStateSwitcher != null)
                 _timerStateSwitcher.Set(ServiceTimerState.Hidden);
         }

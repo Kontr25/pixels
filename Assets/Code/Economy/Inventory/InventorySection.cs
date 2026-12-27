@@ -52,6 +52,9 @@ namespace Game.Economy
         /// </summary>
         public string Key => SectionKey;
 
+        /// <summary>Тип снимка для проверки полей до восстановления раздела.</summary>
+        public System.Type PayloadType => typeof(InventorySnapshot);
+
         /// <summary>
         /// Стартовое состояние раздела в виде плоской строки JSON.
         /// </summary>

@@ -31,6 +31,7 @@ namespace Game.Player
         public PlayerState(PlayerStartingDataAsset startingData)
         {
             _startingData = startingData != null ? startingData : throw new ArgumentNullException(nameof(startingData));
+            Currencies = new PlayerCurrencies(this);
             Coins = ClampNonNegative(_startingData.StartingCoins);
             Lust = ClampNonNegative(_startingData.StartingLust);
         }
@@ -39,6 +40,9 @@ namespace Game.Player
         /// Изменились монеты или похоть игрока.
         /// </summary>
         public event Action<int, int> CurrenciesChanged;
+
+        /// <summary>Доступ к балансу без команд изменения игрока.</summary>
+        public PlayerCurrencies Currencies { get; }
 
         /// <summary>
         /// Текущее количество монет (всегда не меньше нуля).
@@ -145,6 +149,30 @@ namespace Game.Player
             }
 
             return snapshot;
+        }
+
+        /// <summary>Проверяет подключённые разделы, не меняя баланс и данные механик.</summary>
+        public string FindPayloadProblem(PlayerStateSnapshot snapshot)
+        {
+            foreach (var block in snapshot.Sections)
+            {
+                var section = Find(block.Key);
+                if (section == null)
+                    continue;
+
+                try
+                {
+                    SnapshotJson.Validate(block.Payload, section.PayloadType);
+                    if (JsonUtility.FromJson(block.Payload, section.PayloadType) == null)
+                        return $"Пустой снимок раздела '{block.Key}'.";
+                }
+                catch (Exception exception)
+                {
+                    return $"Раздел '{block.Key}' повреждён ({exception.Message}).";
+                }
+            }
+
+            return null;
         }
 
         /// <summary>

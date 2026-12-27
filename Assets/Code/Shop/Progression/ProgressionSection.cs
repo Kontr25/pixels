@@ -37,6 +37,9 @@ namespace Game.Shop
         /// </summary>
         public string Key => SectionKey;
 
+        /// <summary>Тип снимка для проверки полей до восстановления раздела.</summary>
+        public System.Type PayloadType => typeof(ProgressionSnapshot);
+
         /// <summary>
         /// Стартовое состояние раздела для новой игры.
         /// </summary>
@@ -97,9 +100,49 @@ namespace Game.Shop
         /// </summary>
         public IReadOnlyList<PendingScriptedRetry> PendingRetries => _pendingRetries;
 
+        /// <summary>Собирает очередь для выбранного дня до изменения прогрессии и колод.</summary>
+        public List<PlannedVisit> StartDay(
+            int biomeIndex,
+            int dayIndex,
+            BiomeConfig biome,
+            GuestCatalog guestCatalog,
+            ShopNoRepeatSection noRepeatSection,
+            System.Random random)
+        {
+            if (biome == null)
+                throw new ArgumentNullException(nameof(biome));
+            if (noRepeatSection == null)
+                throw new ArgumentNullException(nameof(noRepeatSection));
+
+            var day = biome.Days[dayIndex];
+            var due = biomeIndex == BiomeIndex ? GetDueRetries(biome.BiomeId, dayIndex) : new List<PendingScriptedRetry>();
+            List<PlannedVisit> visits = null;
+            noRepeatSection.WithDraft(draft =>
+            {
+                visits = DayQueueBuilder.Build(biome, day, dayIndex, guestCatalog, draft, due, random);
+                BeginDay(biomeIndex, dayIndex, visits, due.ConvertAll(retry => retry.ScriptedVisitId));
+                PruneInvalidRetries(biome.BiomeId, dayIndex, biome.Days.Count);
+            });
+            return visits;
+        }
+
+        /// <summary>Заменяет ровно остаток очереди, сохраняя уже учтённые итоги и курсор.</summary>
+        public List<PlannedVisit> RebuildRemaining(
+            BiomeConfig biome, GuestCatalog catalog, ShopNoRepeatSection decks, System.Random random)
+        {
+            List<PlannedVisit> visits = null;
+            decks.WithDraft(draft =>
+            {
+                visits = DayQueueBuilder.BuildFallbackVisits(
+                    biome, biome.Days[DayIndex], _activeDayVisits.Count - NextVisitIndex, catalog, draft, random);
+                ReplaceRemainingVisits(visits);
+            });
+            return visits;
+        }
+
         /// <summary>
-        /// Фиксирует старт нового дня: сохраняет индексы и очередь, обнуляет статистику и удаляет
-        /// использованные в этом дне записи переносов.
+        /// Фиксирует старт нового дня: сохраняет индексы и очередь, при смене биома очищает переносы (Inv-3),
+        /// обнуляет статистику и удаляет использованные в этом дне записи переносов.
         /// </summary>
         public void BeginDay(
             int biomeIndex,
@@ -110,7 +153,15 @@ namespace Game.Shop
             if (visits == null || visits.Count == 0)
                 throw new ArgumentException("Очередь нового дня не может быть пустой.", nameof(visits));
 
-            BiomeIndex = Math.Max(0, biomeIndex);
+            var snapshots = new List<PlannedVisitSnapshot>(visits.Count);
+
+            for (var index = 0; index < visits.Count; index++)
+                snapshots.Add(PlannedVisitSnapshot.FromVisit(visits[index]));
+
+            var targetBiome = Math.Max(0, biomeIndex);
+            var biomeChanged = targetBiome != BiomeIndex;
+
+            BiomeIndex = targetBiome;
             DayIndex = Math.Max(0, dayIndex);
             DayStage = DayProgressStage.MorningPending;
             NextVisitIndex = 0;
@@ -121,9 +172,10 @@ namespace Game.Shop
             TotalLustDelta = 0;
 
             _activeDayVisits.Clear();
+            _activeDayVisits.AddRange(snapshots);
 
-            for (var index = 0; index < visits.Count; index++)
-                _activeDayVisits.Add(PlannedVisitSnapshot.FromVisit(visits[index]));
+            if (biomeChanged)
+                _pendingRetries.Clear();
 
             if (consumedRetryIds != null)
             {
@@ -155,10 +207,37 @@ namespace Game.Shop
             if (outcome == null)
                 throw new ArgumentNullException(nameof(outcome));
 
+            if (RecordVisitResult(outcome.ResultKind, visit, currentBiomeId, currentDayIndex, biomeDaysCount))
+                RecordCurrencyChange(outcome.CoinsDelta, outcome.LustDelta);
+        }
+
+        /// <summary>
+        /// Учитывает фактическое изменение баланса в общей операции покупки, обмена или визита.
+        /// </summary>
+        public void RecordCurrencyChange(int coinsDelta, int lustDelta)
+        {
+            TotalCoinsDelta += coinsDelta;
+            TotalLustDelta += lustDelta;
+        }
+
+        /// <summary>
+        /// Продвигает очередь и учитывает исход визита, когда изменения валют уже пришли от хозяина.
+        /// Возвращает ложь, если очередь уже завершена.
+        /// </summary>
+        public bool RecordVisitResult(
+            ServiceResultKind result,
+            PlannedVisit visit,
+            string currentBiomeId,
+            int currentDayIndex,
+            int biomeDaysCount)
+        {
             if (visit == null)
                 throw new ArgumentNullException(nameof(visit));
 
-            switch (outcome.ResultKind)
+            if (DayStage == DayProgressStage.DayCompleted || NextVisitIndex >= _activeDayVisits.Count)
+                return false;
+
+            switch (result)
             {
                 case ServiceResultKind.SuccessRegular:
                 case ServiceResultKind.SuccessIdeal:
@@ -176,14 +255,14 @@ namespace Game.Shop
                     break;
             }
 
-            TotalCoinsDelta += outcome.CoinsDelta;
-            TotalLustDelta += outcome.LustDelta;
             NextVisitIndex++;
 
-            TryScheduleScriptedRetry(outcome, visit, currentBiomeId, currentDayIndex, biomeDaysCount);
+            TryScheduleScriptedRetry(result, visit, currentBiomeId, currentDayIndex, biomeDaysCount);
 
             if (NextVisitIndex >= _activeDayVisits.Count)
                 DayStage = DayProgressStage.DayCompleted;
+
+            return true;
         }
 
         /// <summary>
@@ -194,54 +273,32 @@ namespace Game.Shop
             if (rebuiltRemaining == null)
                 throw new ArgumentNullException(nameof(rebuiltRemaining));
 
+            var snapshots = new List<PlannedVisitSnapshot>(rebuiltRemaining.Count);
+
+            for (var index = 0; index < rebuiltRemaining.Count; index++)
+                snapshots.Add(PlannedVisitSnapshot.FromVisit(rebuiltRemaining[index]));
+
             var prefixCount = Math.Min(NextVisitIndex, _activeDayVisits.Count);
 
             if (_activeDayVisits.Count > prefixCount)
                 _activeDayVisits.RemoveRange(prefixCount, _activeDayVisits.Count - prefixCount);
 
-            for (var index = 0; index < rebuiltRemaining.Count; index++)
-                _activeDayVisits.Add(PlannedVisitSnapshot.FromVisit(rebuiltRemaining[index]));
+            _activeDayVisits.AddRange(snapshots);
 
             NextVisitIndex = prefixCount;
-            DayStage = rebuiltRemaining.Count == 0
+            DayStage = snapshots.Count == 0
                 ? DayProgressStage.DayCompleted
                 : DayStage == DayProgressStage.NotStarted
                     ? DayProgressStage.InDay
                     : DayStage;
         }
 
-        /// <summary>
-        /// Зажимает индексы биома и дня к актуальным границам кампании (Inv-1).
-        /// Возвращает истину, если индексы вышли за пределы и были скорректированы.
-        /// </summary>
-        public bool ClampProgression(int biomeCount, int clampedBiomeDaysCount)
+        /// <summary>Находит ближайший доступный день, не сбрасывая текущую очередь до сборки новой.</summary>
+        public static (int Biome, int Day) ResolveDay(IReadOnlyList<BiomeConfig> biomes, int biomeIndex, int dayIndex)
         {
-            var maxBiome = Math.Max(0, biomeCount - 1);
-            var clampedBiome = Math.Min(Math.Max(0, BiomeIndex), maxBiome);
-            var maxDay = Math.Max(0, clampedBiomeDaysCount - 1);
-            var clampedDay = clampedBiome != BiomeIndex
-                ? maxDay
-                : Math.Min(Math.Max(0, DayIndex), maxDay);
-
-            if (clampedBiome == BiomeIndex && clampedDay == DayIndex)
-                return false;
-
-            var biomeChanged = clampedBiome != BiomeIndex;
-            BiomeIndex = clampedBiome;
-            DayIndex = clampedDay;
-            DayStage = DayProgressStage.NotStarted;
-            NextVisitIndex = 0;
-            ServedCount = 0;
-            RefusedCount = 0;
-            FailedCount = 0;
-            TotalCoinsDelta = 0;
-            TotalLustDelta = 0;
-            _activeDayVisits.Clear();
-
-            if (biomeChanged)
-                _pendingRetries.Clear();
-
-            return true;
+            var biome = Math.Clamp(biomeIndex, 0, biomes.Count - 1);
+            var lastDay = biomes[biome].Days.Count - 1;
+            return (biome, biome == biomeIndex ? Math.Clamp(dayIndex, 0, lastDay) : lastDay);
         }
 
         /// <summary>
@@ -255,7 +312,7 @@ namespace Game.Shop
         /// <summary>
         /// Удаляет переносы, относящиеся к другому биому или утратившие актуальность по сроку и попыткам.
         /// </summary>
-        public void PruneInvalidRetries(string currentBiomeId, int currentDayIndex, int biomeDaysCount)
+        private void PruneInvalidRetries(string currentBiomeId, int currentDayIndex, int biomeDaysCount)
         {
             for (var index = _pendingRetries.Count - 1; index >= 0; index--)
             {
@@ -368,13 +425,17 @@ namespace Game.Shop
                 DayStage = DayProgressStage.NotStarted;
                 NextVisitIndex = 0;
             }
+            else if (_activeDayVisits.Count > 0 && NextVisitIndex >= _activeDayVisits.Count)
+            {
+                DayStage = DayProgressStage.DayCompleted;
+            }
         }
 
         /// <summary>
         /// Планирует перенос неуспешного заскриптованного визита на следующий день в пределах лимита попыток и биома.
         /// </summary>
         private void TryScheduleScriptedRetry(
-            ServiceOutcome outcome,
+            ServiceResultKind result,
             PlannedVisit visit,
             string currentBiomeId,
             int currentDayIndex,
@@ -383,11 +444,11 @@ namespace Game.Shop
             if (string.IsNullOrEmpty(visit.ScriptedVisitId))
                 return;
 
-            var failed = outcome.ResultKind == ServiceResultKind.Refused
-                || outcome.ResultKind == ServiceResultKind.FailedMood
-                || outcome.ResultKind == ServiceResultKind.FailedCraft
-                || outcome.ResultKind == ServiceResultKind.FailedNoResources
-                || outcome.ResultKind == ServiceResultKind.FailedTimeout;
+            var failed = result == ServiceResultKind.Refused
+                || result == ServiceResultKind.FailedMood
+                || result == ServiceResultKind.FailedCraft
+                || result == ServiceResultKind.FailedNoResources
+                || result == ServiceResultKind.FailedTimeout;
 
             if (!failed)
                 return;
@@ -468,8 +529,10 @@ namespace Game.Shop
                 {
                     if (index < originalNextVisitIndex)
                         droppedBeforeNext++;
+                    else
+                        _activeDayVisits.Add(new PlannedVisitSnapshot());
 
-                    Debug.LogWarning($"Раздел '{SectionKey}': пустой элемент очереди дня [{index}] отброшен.");
+                    Debug.LogWarning($"Раздел '{SectionKey}': неполный визит [{index}] в очереди дня.");
                     continue;
                 }
 

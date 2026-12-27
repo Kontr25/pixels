@@ -131,6 +131,10 @@ namespace Game.Node02.Tests
             idCatalog.Configure(
                 new[]
                 {
+                    new IdCategory("Ingredient", System.Array.Empty<string>()),
+                    new IdCategory("ProductVariant", System.Array.Empty<string>()),
+                    new IdCategory("HorneySkin", System.Array.Empty<string>()),
+                    new IdCategory("HorneyOutfit", System.Array.Empty<string>()),
                     new IdCategory("Guests", new[] { "reg_1", "scr_1", "str_1" }),
                     new IdCategory("Products", new[] { "prod_1" }),
                     new IdCategory("Orders", new[] { "ord_1" }),
@@ -141,6 +145,10 @@ namespace Game.Node02.Tests
                 },
                 new[]
                 {
+                    new IdFieldBinding(IdFieldKind.Ingredient, new[] { "Ingredient" }),
+                    new IdFieldBinding(IdFieldKind.ProductVariant, new[] { "ProductVariant" }),
+                    new IdFieldBinding(IdFieldKind.HorneySkin, new[] { "HorneySkin" }),
+                    new IdFieldBinding(IdFieldKind.HorneyOutfit, new[] { "HorneyOutfit" }),
                     new IdFieldBinding(IdFieldKind.Guest, new[] { "Guests" }),
                     new IdFieldBinding(IdFieldKind.Product, new[] { "Products" }),
                     new IdFieldBinding(IdFieldKind.Order, new[] { "Orders" }),

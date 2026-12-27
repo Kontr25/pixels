@@ -34,6 +34,9 @@ namespace Game.Node02.Tests
         /// </summary>
         public int AutosaveWriteCount { get; private set; }
 
+        /// <summary>Имитирует отказ при записи защитной точки.</summary>
+        public bool FailFinalWrite { get; set; }
+
         /// <summary>
         /// Принудительно проваливать следующую запись автосохранения.
         /// </summary>
@@ -99,6 +102,9 @@ namespace Game.Node02.Tests
         {
             if (snapshot == null)
                 throw new ArgumentNullException(nameof(snapshot));
+
+            if (FailFinalWrite)
+                return Completed(false);
 
             _finalDayStartJson = JsonUtility.ToJson(snapshot);
             return Completed(true);

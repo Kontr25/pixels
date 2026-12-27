@@ -314,6 +314,8 @@ namespace Game.Node03.Tests
             idCatalog.Configure(
                 new[]
                 {
+                    new IdCategory("HorneySkin", System.Array.Empty<string>()),
+                    new IdCategory("HorneyOutfit", System.Array.Empty<string>()),
                     new IdCategory("Guests", new[] { "reg_1", "scr_1" }),
                     new IdCategory("Products", new[] { "prod_1" }),
                     new IdCategory("Orders", new[] { "ord_1" }),
@@ -326,6 +328,8 @@ namespace Game.Node03.Tests
                 },
                 new[]
                 {
+                    new IdFieldBinding(IdFieldKind.HorneySkin, new[] { "HorneySkin" }),
+                    new IdFieldBinding(IdFieldKind.HorneyOutfit, new[] { "HorneyOutfit" }),
                     new IdFieldBinding(IdFieldKind.Guest, new[] { "Guests" }),
                     new IdFieldBinding(IdFieldKind.Product, new[] { "Products" }),
                     new IdFieldBinding(IdFieldKind.Order, new[] { "Orders" }),

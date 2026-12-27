@@ -130,6 +130,21 @@ namespace Game.Node06.Tests
     /// </summary>
     internal sealed class MemoryPlayerStateStorage : IPlayerStateStorage
     {
+        /// <summary>Отказ при записи служебной точки.</summary>
+        public bool FailFinal { get; set; }
+
+        /// <summary>Управляемое завершение записи начала финала.</summary>
+        public AwaitableCompletionSource<bool> FinalGate { get; set; }
+
+        /// <summary>Отказ при записи автосохранения.</summary>
+        public bool FailAuto { get; set; }
+
+        /// <summary>Число попыток записи автосохранения.</summary>
+        public int AutoAttempts { get; private set; }
+
+        /// <summary>Снимки всех попыток записи начала финала.</summary>
+        public List<string> FinalAttempts { get; } = new List<string>();
+
         /// <summary>
         /// Сохранённый JSON автосохранения.
         /// </summary>
@@ -168,6 +183,9 @@ namespace Game.Node06.Tests
         /// </summary>
         public Awaitable<bool> WriteAutosaveAsync(PlayerStateSnapshot snapshot)
         {
+            AutoAttempts++;
+            if (FailAuto)
+                return Completed(false);
             AutosaveJson = JsonUtility.ToJson(snapshot);
             return Completed(true);
         }
@@ -185,6 +203,11 @@ namespace Game.Node06.Tests
         /// </summary>
         public Awaitable<bool> WriteFinalDayStartAsync(PlayerStateSnapshot snapshot)
         {
+            FinalAttempts.Add(JsonUtility.ToJson(snapshot));
+            if (FinalGate != null)
+                return FinalGate.Awaitable;
+            if (FailFinal)
+                return Completed(false);
             FinalDayJson = JsonUtility.ToJson(snapshot);
             return Completed(true);
         }

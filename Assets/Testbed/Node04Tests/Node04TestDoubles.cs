@@ -102,6 +102,8 @@ namespace Game.Node04.Tests
             IdCatalog = CreateSO<IdCatalog>();
             var categories = new List<IdCategory>
             {
+                new IdCategory("HorneySkin", System.Array.Empty<string>()),
+                new IdCategory("HorneyOutfit", System.Array.Empty<string>()),
                 new IdCategory("Biome", new[] { "biome_1" }),
                 new IdCategory("Day", new[] { "day_1", "day_2" }),
                 new IdCategory("Guest", new[] { "guest_reg", "guest_story", "guest_scripted" }),
@@ -114,6 +116,8 @@ namespace Game.Node04.Tests
             };
             var bindings = new List<IdFieldBinding>
             {
+                new IdFieldBinding(IdFieldKind.HorneySkin, new[] { "HorneySkin" }),
+                new IdFieldBinding(IdFieldKind.HorneyOutfit, new[] { "HorneyOutfit" }),
                 new IdFieldBinding(IdFieldKind.Biome, new[] { "Biome" }),
                 new IdFieldBinding(IdFieldKind.Day, new[] { "Day" }),
                 new IdFieldBinding(IdFieldKind.Guest, new[] { "Guest" }),

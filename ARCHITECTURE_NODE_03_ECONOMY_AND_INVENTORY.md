@@ -35,7 +35,7 @@
 - **Списание ингредиентов при крафте (`Game.Shop` + `Game.Entry`):**
   - `ICraftMode` принимает расширенный `CraftRequest` (`ProductId`, `VariantId`, `Recipe`, `OpenResourceShopAsync`) и возвращает `CraftResult` (`Outcome`, `ConsumedIngredients`, всегда пуст при `Cancelled`).
   - `StubCraftMode` рассчитывает расход через `ResourceConsumptionCalculator` (при провале — по флагу `EconomyConfig.ConsumeRecipeOnCraftFailure`) и открывает магазин ресурсов из крафта.
-  - `ShopDayController.CommitVisitOutcome` в одном `GameHost.ChangeTogether` применяет валюты, безопасно списывает `ConsumedIngredients` через `InventorySection.TakeUpTo` и обновляет `ProgressionSection`. Выход в меню посреди крафта ничего не списывает.
+  - `ShopDayAccounting.Commit` в одном `GameHost.ChangeTogether` применяет валюты, безопасно списывает `ConsumedIngredients` через `InventorySection.TakeUpTo` и обновляет `ProgressionSection`. Выход в меню посреди крафта ничего не списывает.
 - **Обмен валют (`Game.Economy` + `Game.ShopView` + `Game.Entry`):**
   - Курсы `BuyLustRate` и `SellLustRate` (`CurrencyExchangeRate`) и стартовый флаг `CurrencyExchangeEnabledByDefault` задаются в `EconomyConfig`; `CurrencyExchangeRules` проверяет запрет арбитража и выполняет целочисленные порции с защитой от переполнения в `long`.
   - Секция обмена скрыта через `UIStateSwitcher`, пока `InventorySection.IsCurrencyExchangeUnlocked == false`.
@@ -54,14 +54,14 @@
 
 Добавляется одна новая чистая сборка `Game.Economy` (без зависимости из `Game.Shop`: рецепты ссылаются на ингредиенты только по строковым ключам `Game.Ids`, а перекрёстная валидация и координация выполняются в `Game.Entry`). Черновой UI магазина ресурсов и обмена живёт в `Game.ShopView`.
 
-| Сборка | Роль в Узле 03 | На кого ссылается | Чего никогда не знает |
+| Сборка | Роль в Узле 03 | На кого ссылается | Запрещённые зависимости |
 |---|---|---|---|
 | `Game.Ids` | В конец `IdFieldKind` добавляются `Ingredient` и `ProductVariant` | ни на кого | контент, правила, вид, хозяина |
 | `Game.Player` | Без изменений (не знает об ингредиентах и обмене) | ни на кого | ингредиенты, рецепты, магазин, вид |
 | `Game.Host` | Без знания экономики: операции покупки, обмена и расхода идут через `GameHost.ChangeTogether`, `ApplyCurrenciesDelta` и `ChangeSection` | `Game.Player` | ингредиенты, склад, цены, курсы, окна |
 | `Game.Economy` *(новая)* | Каталог ингредиентов, конфиг экономики (стартовый склад, курсы обмена, стартовый флаг обмена), `InventorySection : IPlayerStateSection`, чистые правила доступности, покупки, выдачи, проверки рецепта, расчёта расхода (с точкой под экономию ресурса) и обмена валют | `Game.Ids`, `Game.Player` | `Game.Shop`, вид, спрайты, `Game.Host`, Naninovel, DOTween |
 | `Game.Shop` | Рецепты и варианты товаров в `ProductAsset` / `OrderProductOption`, расширение `ServiceSession` (выход при нехватке ресурсов), расширение `CraftRequest` / `CraftResult` для варианта, рецепта, фактического расхода и докупки из крафта | `Game.Ids`, `Game.Player` | `Game.Economy`, вид, спрайты, `Game.Host`, Naninovel |
-| `Game.ShopView` | Каталог внешнего вида ингредиентов, обновление `ProductLookCatalog` под варианты товаров, состояние нехватки ингредиентов в `ProductSlotState`, черновая всплывающая панель магазина ресурсов и обмена, кнопка прерывания при нехватке ресурсов, точка анимации доставки | `StarterKit.*`, `UIStateSwitcher`, UGUI, TMP, DOTween | `Game.Economy`, `Game.Shop`, `Game.Host`, `Game.Player`, Naninovel |
+| `Game.ShopView` | Каталог внешнего вида ингредиентов, обновление `ProductLookCatalog` под варианты товаров, состояние нехватки ингредиентов в `ProductSlotState`, черновая всплывающая панель магазина ресурсов и обмена, кнопка прерывания при нехватке ресурсов, точка анимации доставки | `Game.Player`, `StarterKit.UI`, `StarterKit.Localization`, `StarterKit.Tooltips`, `Vortex.Tools.StateSwitcher`, `UnityEngine.UI`, `Unity.TextMeshPro` | `Game.Entry`, `Game.Host`, Naninovel, команды изменения модели и файловое хранилище |
 | `Game.Entry` | Подключение `InventorySection` в `GameEntry`, контроллер магазина ресурсов и обмена, расширение `ShopContentLookValidator`, `ServiceController`, `ShopDayController`, `StubCraftMode` | все игровые сборки, `StarterKit.*` | на неё не ссылается никто |
 | `Game.Tools.Inspector.Editor` | Обновление `IdFieldTable` под поля `IngredientId` и `VariantId` | `Game.Ids`, Odin Editor | не попадает в билд |
 

@@ -23,5 +23,21 @@ namespace Game.Player
         /// Блоки разделов механик.
         /// </summary>
         public List<PlayerSectionSnapshot> Sections = new List<PlayerSectionSnapshot>();
+
+        /// <summary>Сравнивает валюты и содержимое секций двух проверенных снимков независимо от порядка.</summary>
+        public bool HasSameContents(PlayerStateSnapshot other)
+        {
+            if (other == null || Coins != other.Coins || Lust != other.Lust || Sections.Count != other.Sections.Count)
+                return false;
+
+            foreach (var section in Sections)
+            {
+                var match = other.Sections.Find(block => block.Key == section.Key);
+                if (match == null || match.Payload != section.Payload)
+                    return false;
+            }
+
+            return true;
+        }
     }
 }

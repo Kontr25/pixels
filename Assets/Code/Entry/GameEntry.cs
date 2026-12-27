@@ -9,6 +9,7 @@ using Game.Novel;
 using Game.Player;
 using Game.Shop;
 using Game.ShopView;
+using StarterKit.Localization;
 using StarterKit.UI;
 using UnityEngine;
 
@@ -117,6 +118,11 @@ namespace Game.Entry
         [SerializeField] private ErrorDialog _errorDialog;
 
         /// <summary>
+        /// Блокирующий оверлей ожидания для тяжёлых операций (переходы, загрузка, старт и завершение финала).
+        /// </summary>
+        [SerializeField] private BusyOverlayView _busyOverlay;
+
+        /// <summary>
         /// Слушатель Escape.
         /// </summary>
         [SerializeField] private EscapeListener _escape;
@@ -157,9 +163,44 @@ namespace Game.Entry
         [SerializeField] private string _errorSaveClearFailedKey = "ui_error_save_clear_failed";
 
         /// <summary>
+        /// Ключ локализации ошибки записи автосохранения.
+        /// </summary>
+        [SerializeField] private string _errorSaveFailedKey = "ui_error_save_failed";
+
+        /// <summary>
+        /// Сообщение о блокировке сохранений до загрузки или новой игры.
+        /// </summary>
+        [SerializeField] private string _errorSavesBlockedKey = "ui_error_saves_blocked";
+
+        /// <summary>
+        /// Вопрос о повторе записи точки начала финала перед утренним инструктажем.
+        /// </summary>
+        [SerializeField] private string _retryFinalDayKey = "ui_retry_final_day_save";
+
+        /// <summary>
+        /// Текст исходного языка на случай отсутствия перевода ошибки записи.
+        /// </summary>
+        [SerializeField] private string _saveFailedSource;
+
+        /// <summary>
+        /// Текст исходного языка на случай отсутствия перевода сообщения о блокировке.
+        /// </summary>
+        [SerializeField] private string _savesBlockedSource;
+
+        /// <summary>
+        /// Вопрос исходного языка на случай отсутствия перевода повтора записи.
+        /// </summary>
+        [SerializeField] private string _retryFinalDaySource;
+
+        /// <summary>
         /// Проигрыватель сцен новеллы.
         /// </summary>
         private NovelScenePlayer _scenePlayer;
+
+        /// <summary>
+        /// Хозяин игры.
+        /// </summary>
+        private GameHost _host;
 
         /// <summary>
         /// Контроллер главного меню.
@@ -181,33 +222,39 @@ namespace Game.Entry
         /// </summary>
         private async void Start()
         {
+            var cancellation = destroyCancellationToken;
             try
             {
                 if (_startingData == null)
                 {
-                    Debug.LogError("GameEntry: не задан ассет стартовых данных игрока (PlayerStartingDataAsset).", this);
+                    throw new InvalidOperationException("GameEntry: не задан ассет стартовых данных игрока.");
+                }
+
+                _scenePlayer = await NovelScenePlayer.Create(cancellation);
+
+                if (cancellation.IsCancellationRequested)
+                {
+                    _scenePlayer?.Dispose();
+                    _scenePlayer = null;
                     return;
                 }
 
-                _scenePlayer = await NovelScenePlayer.Create(destroyCancellationToken);
                 var savesFolder = Path.Combine(Application.persistentDataPath, _savesFolderName);
                 var storage = new FilePlayerStateStorage(savesFolder, _saveWriteAttempts, _saveRetryPauseMilliseconds);
-                var host = new GameHost(_scenePlayer, _startingData, storage);
-                host.AttachSection(new ShopNoRepeatSection());
-                host.AttachSection(new ProgressionSection());
                 var startingInventory = _economyConfig != null
                     ? _economyConfig.CreateStartingSnapshot()
                     : new InventorySnapshot();
-                host.AttachSection(new InventorySection(startingInventory));
                 var startingWardrobe = _horneyAppearanceCatalog != null
                     ? _horneyAppearanceCatalog.CreateStartingSnapshot()
                     : new WardrobeSnapshot();
-                host.AttachSection(new WardrobeSection(startingWardrobe));
+                _host = new GameHost(
+                    _scenePlayer, _startingData, storage,
+                    new ShopNoRepeatSection(), new ProgressionSection(),
+                    new InventorySection(startingInventory), new WardrobeSection(startingWardrobe));
 
-                _mainMenuController = new MainMenuController(host, _mainMenu, _confirmDialog, _confirmNewGameKey);
-                _pauseController = new PauseController(host, _pause, _escape);
+                _pauseController = new PauseController(_host, _pause, _escape);
                 _shopDayController = new ShopDayController(
-                    host,
+                    _host,
                     _idCatalog,
                     _guestCatalog,
                     _campaignConfig,
@@ -225,11 +272,46 @@ namespace Game.Entry
                     _errorDialog,
                     _errorSaveUnreadableKey,
                     _errorContentInvalidKey,
-                    _errorSaveClearFailedKey);
+                    _errorSaveClearFailedKey,
+                    _errorSaveFailedKey,
+                    _confirmDialog,
+                    _retryFinalDayKey,
+                    _errorSavesBlockedKey,
+                    DialogText,
+                    _busyOverlay != null ? (Action<bool>)_busyOverlay.SetBusy : null);
+                _mainMenuController = new MainMenuController(
+                    _host, _mainMenu, _confirmDialog, _confirmNewGameKey,
+                    () => _errorDialog.Show(TextDictionary.TranslateOrKey(_errorSaveUnreadableKey)));
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
             }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception, this);
+                if (_errorDialog != null)
+                    _errorDialog.Show(DialogText(_errorContentInvalidKey));
+            }
+        }
+
+        /// <summary>
+        /// Берёт перевод в момент показа. До импорта новых строк вместо ключа выводит исходный текст сцены.
+        /// </summary>
+        private string DialogText(string key)
+        {
+            if (TextDictionary.IsReady && TextDictionary.TryTranslate(key, out var text) && !string.IsNullOrWhiteSpace(text))
+                return text;
+
+            if (key == _errorSaveFailedKey)
+                return _saveFailedSource;
+
+            if (key == _errorSavesBlockedKey)
+                return _savesBlockedSource;
+
+            if (key == _retryFinalDayKey)
+                return _retryFinalDaySource;
+
+            return TextDictionary.TranslateOrKey(key);
         }
 
         /// <summary>
@@ -240,6 +322,7 @@ namespace Game.Entry
             _shopDayController?.Dispose();
             _pauseController?.Dispose();
             _mainMenuController?.Dispose();
+            _host?.Dispose();
             _scenePlayer?.Dispose();
         }
     }

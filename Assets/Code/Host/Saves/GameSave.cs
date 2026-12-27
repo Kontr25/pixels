@@ -9,7 +9,7 @@ namespace Game.Host
     /// собирает единый снимок в спокойных точках, передаёт его в <see cref="GameSaveQueue"/>,
     /// отслеживает сбои записи и блокирует сохранения при ошибке посреди изменения данных.
     /// </summary>
-    internal sealed class GameSave
+    internal sealed class GameSave : IDisposable
     {
         /// <summary>
         /// Модель игрока со всеми подключёнными разделами.
@@ -42,6 +42,11 @@ namespace Game.Host
         private readonly Action<bool> _saveFailedChanged;
 
         /// <summary>
+        /// Уведомление хозяина об изменении флага блокировки сохранений.
+        /// </summary>
+        private readonly Action<bool> _savesBlockedChanged;
+
+        /// <summary>
         /// Создаёт координатор сохранений и подключает раздел переменных сценария к модели игрока.
         /// </summary>
         public GameSave(
@@ -49,12 +54,14 @@ namespace Game.Host
             IPlayerStateStorage storage,
             IScenePlayer scenePlayer,
             Action<bool> autosaveWritten,
-            Action<bool> saveFailedChanged)
+            Action<bool> saveFailedChanged,
+            Action<bool> savesBlockedChanged)
         {
             _player = player ?? throw new ArgumentNullException(nameof(player));
             _scenePlayer = scenePlayer ?? throw new ArgumentNullException(nameof(scenePlayer));
             _autosaveWritten = autosaveWritten ?? throw new ArgumentNullException(nameof(autosaveWritten));
             _saveFailedChanged = saveFailedChanged ?? throw new ArgumentNullException(nameof(saveFailedChanged));
+            _savesBlockedChanged = savesBlockedChanged ?? throw new ArgumentNullException(nameof(savesBlockedChanged));
             _queue = new GameSaveQueue(storage, OnQueueWritten);
             _player.Attach(_variables);
         }
@@ -70,6 +77,14 @@ namespace Game.Host
         public bool SaveFailed { get; private set; }
 
         /// <summary>
+        /// Освобождает очередь операций вместе с хозяином.
+        /// </summary>
+        public void Dispose()
+        {
+            _queue.Dispose();
+        }
+
+        /// <summary>
         /// Ожидает завершения всех поставленных в очередь фоновых записей и служебных операций.
         /// </summary>
         public Awaitable WhenIdle()
@@ -78,11 +93,41 @@ namespace Game.Host
         }
 
         /// <summary>
-        /// Ставит служебную дисковую операцию в общую защищённую очередь сохранений.
+        /// Ставит служебную дисковую операцию в единую FIFO-очередь сохранений.
         /// </summary>
         public Awaitable<bool> EnqueueOperation(Func<Awaitable<bool>> operation)
         {
             return _queue.EnqueueOperation(operation);
+        }
+
+        /// <summary>
+        /// Ставит операцию чтения снимка в единую FIFO-очередь сохранений.
+        /// </summary>
+        public async Awaitable<PlayerStateRead> EnqueueRead(Func<Awaitable<PlayerStateRead>> readOperation)
+        {
+            return Validate(await _queue.EnqueueRead(readOperation));
+        }
+
+        /// <summary>Отклоняет снимок с повреждённым разделом до сброса сцены или записи на диск.</summary>
+        public PlayerStateRead Validate(PlayerStateRead read)
+        {
+            if (read.Result != PlayerStateReadResult.Ok)
+                return read;
+
+            var problem = _player.FindPayloadProblem(read.Snapshot);
+            if (problem == null)
+                return read;
+
+            Debug.LogError(problem);
+            return PlayerStateRead.Unreadable(problem);
+        }
+
+        /// <summary>
+        /// Сбрасывает ожидающий записи снимок автосохранения перед служебной перезаписью файла на диске.
+        /// </summary>
+        public void DiscardPendingAutosave()
+        {
+            _queue.DiscardPendingAutosave();
         }
 
         /// <summary>
@@ -129,6 +174,7 @@ namespace Game.Host
             Debug.LogError(
                 "Сбой посреди изменения данных игрока: сохранения заблокированы до новой игры или загрузки сохранения.");
             Debug.LogException(exception);
+            _savesBlockedChanged(true);
         }
 
         /// <summary>
@@ -136,8 +182,12 @@ namespace Game.Host
         /// </summary>
         public void Unblock()
         {
+            var wasBlocked = SavesBlocked;
             SavesBlocked = false;
             SetSaveFailed(false);
+
+            if (wasBlocked)
+                _savesBlockedChanged(false);
         }
 
         /// <summary>

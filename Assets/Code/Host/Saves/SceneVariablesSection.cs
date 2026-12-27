@@ -32,6 +32,9 @@ namespace Game.Host
         /// </summary>
         public string Key => SectionKey;
 
+        /// <summary>Тип снимка для проверки полей до восстановления раздела.</summary>
+        public System.Type PayloadType => typeof(SceneVariablesSnapshot);
+
         /// <summary>
         /// Стартовое состояние раздела для новой игры.
         /// </summary>

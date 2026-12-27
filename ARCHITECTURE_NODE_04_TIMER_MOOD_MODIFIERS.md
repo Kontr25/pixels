@@ -44,15 +44,15 @@
 
 Добавляется одна новая лёгкая сборка `Game.Modifiers` без ссылок на другие игровые узлы (на нижнем уровне рядом с `Game.Ids`). Ссылка `Game.Shop -> Game.Modifiers` добавляется; `Game.Shop` и `Game.Economy` по-прежнему не знают друг о друге. `Game.Player` и `Game.MainMenu` не меняются.
 
-| Сборка | Роль в Узле 04 | На кого ссылается | Чего никогда не знает |
+| Сборка | Роль в Узле 04 | На кого ссылается | Запрещённые зависимости |
 |---|---|---|---|
 | `Game.Modifiers` | `ModifierTarget`, `ModifierOperation`, `ModifierEntry`, `VisitModifierContext`, `IVisitModifierSource`, `VisitModifierRegistry`, `ModifierEvaluator` (формула `База × (1 + Σ% / 100) + Σплоских`) | ни на один игровой узел | контент магазина, экономику, `Game.Player`, `Game.Host`, вид, Naninovel, DOTween |
 | `Game.Host` | `IScenePlayer.StopAndHideAsync()` и `GameHost.InterruptSceneAsync()` для прерывания активной сцены диалога в рабочем дне без выхода в меню и без сброса переменных сценария | `Game.Player` | правила и состояние магазина/модификаторов, окна, Naninovel |
 | `Game.Novel` | `NovelScenePlayer.StopAndHideAsync()` и мгновенное скрытие в `NovelStage.HideAllActors(immediate: true)` без вызова `StateManager.ResetState()` | `Game.Host`, Naninovel | игрока, магазин, модификаторы, окна |
 | `Game.Shop` | `ServiceTimer`, `VisitParameters`, `VisitParametersCalculator`, `VisitConfigModifierSource`, поля таймера/модификаторов в `BiomeConfig`, `CampaignConfig`, `OrderAsset`, `FixedVisitSlot`, `PlannedVisit`, `PlannedVisitSnapshot`, `PendingScriptedRetry`, `DayQueueBuilder`, `ServiceResultKind.FailedTimeout`, `CraftRequest`, `ServiceSession.FailByTimeout()`, учёт `FailedTimeout` в `ProgressionSection`, проверки в `ShopContentValidator` | `Game.Ids`, `Game.Player`, `Game.Modifiers` | `Game.Economy`, вид, спрайты, `Game.Host`, Naninovel, DOTween |
 | `Game.Economy` | Расширение `ResourceConsumptionCalculator.CalculateConsumption` параметрами `freeIngredientChancePercent` (`0..100`) и `System.Random` | `Game.Ids`, `Game.Player` | `Game.Shop`, `Game.Modifiers`, вид, спрайты, `Game.Host`, Naninovel, DOTween |
-| `Game.ShopView` | `ServiceTimerState` (`Hidden`, `Normal`, `Warning`), блок таймера в `ShopHudView` (`SetTimer` / `HideTimer`, порог `_timerWarningThresholdSeconds`), `SetTimer` / `HideTimer` и событие `FrameTicked` в `ShopDayView` | `StarterKit.*`, `UIStateSwitcher`, UGUI, TMP, DOTween | `Game.Modifiers`, `Game.Economy`, `Game.Shop`, `Game.Host`, `Game.Player`, Naninovel |
-| `Game.Entry` | `VisitModifierRegistry` в `ShopDayController`, управление таймером, паузой, прерыванием диалога/крафта и детерминированным рецептом на столе в `ServiceController`, расчёт расхода/экономии в `StubCraftMode` | все игровые сборки, `StarterKit.*` | на неё не ссылается никто |
+| `Game.ShopView` | `ServiceTimerState` (`Hidden`, `Normal`, `Warning`), блок таймера в `ShopHudView` (`SetTimer` / `HideTimer`, порог `_timerWarningThresholdSeconds`), `SetTimer` / `HideTimer` и событие `FrameTicked` в `ShopDayView` | `Game.Player`, `StarterKit.UI`, `StarterKit.Localization`, `StarterKit.Tooltips`, `Vortex.Tools.StateSwitcher`, `UnityEngine.UI`, `Unity.TextMeshPro` | `Game.Entry`, `Game.Host`, Naninovel, команды изменения модели и файловое хранилище |
+| `Game.Entry` | общий `VisitModifierRegistry` в `ShopDayComposition`, доступный через `ShopDayController.VisitModifiers`, управление таймером, паузой, прерыванием диалога/крафта и детерминированным рецептом на столе в `ServiceController`, расчёт расхода/экономии в `StubCraftMode` | все игровые сборки, `StarterKit.*` | на неё не ссылается никто |
 
 ## Потоки данных
 

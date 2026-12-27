@@ -22,6 +22,7 @@ namespace Game.Player
 
             try
             {
+                SnapshotJson.Validate(json, typeof(PlayerStateSnapshot));
                 snapshot = JsonUtility.FromJson<PlayerStateSnapshot>(json);
             }
             catch (Exception exception)
@@ -43,12 +44,16 @@ namespace Game.Player
             if (snapshot == null || snapshot.Sections == null || snapshot.Sections.Count == 0)
                 return "в записи нет ни одной секции";
 
+            var keys = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
             for (var index = 0; index < snapshot.Sections.Count; index++)
             {
                 var problem = FindProblem(snapshot.Sections[index], index);
 
                 if (problem != null)
                     return problem;
+
+                if (!keys.Add(snapshot.Sections[index].Key))
+                    return $"повтор раздела '{snapshot.Sections[index].Key}'";
             }
 
             return null;
@@ -70,8 +75,7 @@ namespace Game.Player
 
             try
             {
-                if (JsonUtility.FromJson<PayloadProbe>(block.Payload) == null)
-                    return $"секция '{block.Key}' не разбирается";
+                SnapshotJson.Validate(block.Payload, null);
             }
             catch (Exception exception)
             {
@@ -79,14 +83,6 @@ namespace Game.Player
             }
 
             return null;
-        }
-
-        /// <summary>
-        /// Пустой тип для проверки синтаксической целостности JSON-объекта секции.
-        /// </summary>
-        [Serializable]
-        private sealed class PayloadProbe
-        {
         }
     }
 }

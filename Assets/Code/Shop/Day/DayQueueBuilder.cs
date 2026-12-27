@@ -75,19 +75,57 @@ namespace Game.Shop
         }
 
         /// <summary>
+        /// Собирает словарь фиксированных заказов кампании по их идентификаторам для быстрого восстановления очереди
+        /// без повторного обхода всех биомов.
+        /// </summary>
+        public static Dictionary<string, OrderAsset> CollectFixedOrders(IReadOnlyList<BiomeConfig> biomes)
+        {
+            var orders = new Dictionary<string, OrderAsset>(StringComparer.Ordinal);
+
+            if (biomes == null)
+                return orders;
+
+            for (var biomeIndex = 0; biomeIndex < biomes.Count; biomeIndex++)
+            {
+                var biome = biomes[biomeIndex];
+
+                if (biome == null)
+                    continue;
+
+                for (var dayIndex = 0; dayIndex < biome.Days.Count; dayIndex++)
+                {
+                    var day = biome.Days[dayIndex];
+
+                    if (day == null)
+                        continue;
+
+                    for (var slotIndex = 0; slotIndex < day.FixedVisits.Count; slotIndex++)
+                    {
+                        var order = day.FixedVisits[slotIndex]?.FixedOrder;
+
+                        if (order != null && !string.IsNullOrEmpty(order.Id) && !orders.ContainsKey(order.Id))
+                            orders.Add(order.Id, order);
+                    }
+                }
+            }
+
+            return orders;
+        }
+
+        /// <summary>
         /// Восстанавливает оставшиеся визиты дня из сохранённых снимков (начиная с <paramref name="startIndex"/>).
-        /// Возвращает ложь, если хотя бы один оставшийся визит ссылается на удалённого гостя, скин или заказ.
+        /// Возвращает ложь и пишет предупреждение с причиной, если хотя бы один визит ссылается на удалённый конфиг.
         /// </summary>
         public static bool TryRestoreVisits(
             IReadOnlyList<PlannedVisitSnapshot> snapshots,
             int startIndex,
-            CampaignConfig campaignConfig,
+            IReadOnlyDictionary<string, OrderAsset> fixedOrders,
             GuestCatalog guestCatalog,
             out List<PlannedVisit> remainingVisits)
         {
             remainingVisits = null;
 
-            if (snapshots == null || campaignConfig == null || guestCatalog == null)
+            if (snapshots == null || guestCatalog == null)
                 return false;
 
             if (startIndex < 0 || startIndex > snapshots.Count)
@@ -99,18 +137,35 @@ namespace Game.Shop
             {
                 var item = snapshots[index];
 
-                if (item == null)
+                if (item == null || string.IsNullOrWhiteSpace(item.GuestId) || string.IsNullOrWhiteSpace(item.OrderId))
+                {
+                    Debug.LogWarning($"Восстановление очереди дня прервано: элемент [{index}] пуст.");
                     return false;
+                }
 
                 var guest = guestCatalog.FindById(item.GuestId);
 
-                if (guest == null || !ContainsSkin(guest, item.SkinId))
+                if (guest == null)
+                {
+                    Debug.LogWarning($"Восстановление очереди дня прервано: гость '{item.GuestId}' в слоте [{index}] не найден в GuestCatalog.");
                     return false;
+                }
 
-                var order = FindOrderInCampaign(guest, campaignConfig, item.OrderId);
+                if (!ContainsSkin(guest, item.SkinId))
+                {
+                    Debug.LogWarning(
+                        $"Восстановление очереди дня прервано: скин '{item.SkinId}' гостя '{item.GuestId}' в слоте [{index}] не найден.");
+                    return false;
+                }
+
+                var order = FindOrderForRestore(guest, fixedOrders, item.OrderId);
 
                 if (order == null)
+                {
+                    Debug.LogWarning(
+                        $"Восстановление очереди дня прервано: заказ '{item.OrderId}' гостя '{item.GuestId}' в слоте [{index}] не найден в конфигах.");
                     return false;
+                }
 
                 var placement = Enum.IsDefined(typeof(VisitQueuePlacement), item.RetryPlacement)
                     ? (VisitQueuePlacement)item.RetryPlacement
@@ -178,10 +233,11 @@ namespace Game.Shop
             {
                 var currentDayIndex = ResolveDayIndex(biomeConfig, dayConfig);
                 var lastBiomeDay = Math.Max(0, biomeConfig.Days.Count - 1);
+                var limit = Math.Min(count, dayConfig.FixedVisits.Count);
 
-                for (var index = 0; index < count; index++)
+                for (var index = 0; index < limit; index++)
                 {
-                    var slot = dayConfig.FixedVisits[index % dayConfig.FixedVisits.Count];
+                    var slot = dayConfig.FixedVisits[index];
                     var guest = guestCatalog.FindById(slot.GuestId)
                         ?? throw new InvalidOperationException($"Гость '{slot.GuestId}' не найден в каталоге гостей.");
                     var order = slot.FixedOrder != null
@@ -190,7 +246,7 @@ namespace Game.Shop
                     var skinId = !string.IsNullOrWhiteSpace(slot.FixedSkinId)
                         ? slot.FixedSkinId
                         : DrawSkin(guest, noRepeatSection, random);
-                    visits.Add(CreateVisitFromFixedSlot(slot, guest, skinId, order, currentDayIndex, lastBiomeDay));
+                    visits.Add(CreateVisitFromFixedSlot(slot, guest, skinId, order, currentDayIndex, lastBiomeDay, dayConfig.DayId));
                 }
 
                 return visits;
@@ -228,42 +284,12 @@ namespace Game.Shop
                     ? slot.FixedSkinId
                     : DrawSkin(guest, noRepeatSection, random);
 
+                var visit = CreateVisitFromFixedSlot(slot, guest, skinId, order, currentDayIndex, lastBiomeDay, dayConfig.DayId);
+
                 if (guest.ClientType == GuestClientType.Story)
-                {
-                    var visit = new PlannedVisit(
-                        guest,
-                        skinId,
-                        order,
-                        postServiceInteractiveId: slot.PostServiceInteractiveId,
-                        disableTimer: slot.DisableTimer,
-                        visitModifiers: slot.VisitModifiers);
                     storyItems.Add(new PlacedVisitItem(visit, slot.Placement, slot.PlacementIndex));
-                }
-                else if (guest.ClientType == GuestClientType.Scripted)
-                {
-                    var lastValidDay = slot.RetryWindowDays == 0
-                        ? lastBiomeDay
-                        : Math.Min(lastBiomeDay, currentDayIndex + slot.RetryWindowDays);
-                    var visit = new PlannedVisit(
-                        guest,
-                        skinId,
-                        order,
-                        slot.ScriptedVisitId,
-                        slot.PostServiceInteractiveId,
-                        isRetry: false,
-                        retriesRemainingOnFail: slot.MaxRetries,
-                        lastValidDayIndex: lastValidDay,
-                        retryPlacement: slot.Placement,
-                        retryPlacementIndex: slot.PlacementIndex,
-                        disableTimer: slot.DisableTimer,
-                        visitModifiers: slot.VisitModifiers);
-                    scriptedItems.Add(new PlacedVisitItem(visit, slot.Placement, slot.PlacementIndex));
-                }
                 else
-                {
-                    throw new InvalidOperationException(
-                        $"Рядовой гость '{guest.Id}' не может находиться в FixedVisits дня '{dayConfig.DayId}'.");
-                }
+                    scriptedItems.Add(new PlacedVisitItem(visit, slot.Placement, slot.PlacementIndex));
             }
         }
 
@@ -365,8 +391,20 @@ namespace Game.Shop
             string skinId,
             OrderAsset order,
             int currentDayIndex,
-            int lastBiomeDay)
+            int lastBiomeDay,
+            string dayId)
         {
+            if (guest.ClientType == GuestClientType.Story)
+            {
+                return new PlannedVisit(
+                    guest,
+                    skinId,
+                    order,
+                    postServiceInteractiveId: slot.PostServiceInteractiveId,
+                    disableTimer: slot.DisableTimer,
+                    visitModifiers: slot.VisitModifiers);
+            }
+
             if (guest.ClientType == GuestClientType.Scripted)
             {
                 var lastValidDay = slot.RetryWindowDays == 0
@@ -387,13 +425,8 @@ namespace Game.Shop
                     visitModifiers: slot.VisitModifiers);
             }
 
-            return new PlannedVisit(
-                guest,
-                skinId,
-                order,
-                postServiceInteractiveId: slot.PostServiceInteractiveId,
-                disableTimer: slot.DisableTimer,
-                visitModifiers: slot.VisitModifiers);
+            throw new InvalidOperationException(
+                $"Рядовой гость '{guest.Id}' не может находиться в FixedVisits дня '{dayId}'.");
         }
 
         /// <summary>
@@ -531,27 +564,20 @@ namespace Game.Shop
         }
 
         /// <summary>
-        /// Ищет заказ по идентификатору среди допустимых заказов гостя и фиксированных визитов всей кампании.
+        /// Ищет заказ по идентификатору среди допустимых заказов гостя и предварительно собранного словаря фиксированных заказов.
         /// </summary>
-        private static OrderAsset FindOrderInCampaign(GuestAsset guest, CampaignConfig campaign, string orderId)
+        private static OrderAsset FindOrderForRestore(
+            GuestAsset guest,
+            IReadOnlyDictionary<string, OrderAsset> fixedOrders,
+            string orderId)
         {
             var fromGuest = FindOrderInAllowed(guest, orderId);
 
             if (fromGuest != null)
                 return fromGuest;
 
-            for (var biomeIndex = 0; biomeIndex < campaign.Biomes.Count; biomeIndex++)
-            {
-                var biome = campaign.Biomes[biomeIndex];
-
-                if (biome == null)
-                    continue;
-
-                var fromBiome = FindOrderInBiomeFixedVisits(biome, orderId);
-
-                if (fromBiome != null)
-                    return fromBiome;
-            }
+            if (fixedOrders != null && !string.IsNullOrEmpty(orderId) && fixedOrders.TryGetValue(orderId, out var fixedOrder))
+                return fixedOrder;
 
             return null;
         }

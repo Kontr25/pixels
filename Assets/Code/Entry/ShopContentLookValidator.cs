@@ -55,46 +55,21 @@ namespace Game.Entry
             HorneySkinLookCatalog horneySkinLooks,
             HorneyOutfitLookCatalog horneyOutfitLooks)
         {
-            var result = ShopContentValidator.Validate(idCatalog, guestCatalog, campaignConfig);
-            var problems = new List<string>(result.Problems);
-
-            var extraIdCheck = idCatalog != null ? new IdCheck(idCatalog) : null;
-            ValidateEconomy(
+            return ValidateCampaignCore(
+                idCatalog,
+                guestCatalog,
+                campaignConfig,
                 ingredientCatalog,
                 economyConfig,
-                result.ParticipatingIngredientIds,
-                extraIdCheck,
-                problems);
-            ValidateAppearance(
                 appearanceCatalog,
-                result.ParticipatingHorneySkinIds,
-                result.ParticipatingHorneyOutfitIds,
-                extraIdCheck,
-                problems);
-
-            if (extraIdCheck != null && extraIdCheck.HasProblems)
-            {
-                for (var index = 0; index < extraIdCheck.Problems.Count; index++)
-                    problems.Add($"Неизвестный ключ: {extraIdCheck.Problems[index]}");
-            }
-
-            ValidateBaseLooks(result, biomeLooks, guestLooks, productLooks, problems);
-            ValidateVariantLooks(result.ParticipatingVariantIds, variantLooks, problems);
-            ValidateIngredientLooks(ingredientCatalog, ingredientLooks, problems);
-            ValidateHorneyLooks(appearanceCatalog, horneySkinLooks, horneyOutfitLooks, problems);
-            ValidateTooltipIdUniqueness(
-                result.ParticipatingProductIds,
-                result.ParticipatingVariantIds,
-                ingredientCatalog,
-                appearanceCatalog,
+                biomeLooks,
+                guestLooks,
                 productLooks,
                 variantLooks,
                 ingredientLooks,
                 horneySkinLooks,
                 horneyOutfitLooks,
-                problems);
-
-            return problems;
+                includeAppearance: true);
         }
 
         /// <summary>
@@ -113,36 +88,86 @@ namespace Game.Entry
             ProductVariantLookCatalog variantLooks,
             IngredientLookCatalog ingredientLooks)
         {
-            var result = ShopContentValidator.Validate(idCatalog, guestCatalog, campaignConfig);
+            return ValidateCampaignCore(
+                idCatalog,
+                guestCatalog,
+                campaignConfig,
+                ingredientCatalog,
+                economyConfig,
+                appearanceCatalog: null,
+                biomeLooks,
+                guestLooks,
+                productLooks,
+                variantLooks,
+                ingredientLooks,
+                horneySkinLooks: null,
+                horneyOutfitLooks: null,
+                includeAppearance: false);
+        }
+
+        /// <summary>
+        /// Общее ядро полной проверки кампании, экономики, опциональной внешности Хорни, каталогов вида и подсказок.
+        /// </summary>
+        private static List<string> ValidateCampaignCore(
+            IdCatalog idCatalog,
+            GuestCatalog guestCatalog,
+            CampaignConfig campaignConfig,
+            IngredientCatalog ingredientCatalog,
+            EconomyConfig economyConfig,
+            HorneyAppearanceCatalog appearanceCatalog,
+            BiomeLookCatalog biomeLooks,
+            GuestLookCatalog guestLooks,
+            ProductLookCatalog productLooks,
+            ProductVariantLookCatalog variantLooks,
+            IngredientLookCatalog ingredientLooks,
+            HorneySkinLookCatalog horneySkinLooks,
+            HorneyOutfitLookCatalog horneyOutfitLooks,
+            bool includeAppearance)
+        {
+            var sharedIdCheck = idCatalog != null ? new IdCheck(idCatalog) : null;
+            var result = ShopContentValidator.Validate(idCatalog, guestCatalog, campaignConfig, sharedIdCheck);
             var problems = new List<string>(result.Problems);
 
-            var economyIdCheck = idCatalog != null ? new IdCheck(idCatalog) : null;
             ValidateEconomy(
                 ingredientCatalog,
                 economyConfig,
                 result.ParticipatingIngredientIds,
-                economyIdCheck,
+                sharedIdCheck,
                 problems);
 
-            if (economyIdCheck != null && economyIdCheck.HasProblems)
+            if (includeAppearance)
             {
-                for (var index = 0; index < economyIdCheck.Problems.Count; index++)
-                    problems.Add($"Неизвестный ключ: {economyIdCheck.Problems[index]}");
+                ValidateAppearance(
+                    appearanceCatalog,
+                    result.ParticipatingHorneySkinIds,
+                    result.ParticipatingHorneyOutfitIds,
+                    sharedIdCheck,
+                    problems);
+            }
+
+            if (sharedIdCheck != null && sharedIdCheck.HasProblems)
+            {
+                for (var index = 0; index < sharedIdCheck.Problems.Count; index++)
+                    problems.Add($"Неизвестный ключ: {sharedIdCheck.Problems[index]}");
             }
 
             ValidateBaseLooks(result, biomeLooks, guestLooks, productLooks, problems);
             ValidateVariantLooks(result.ParticipatingVariantIds, variantLooks, problems);
             ValidateIngredientLooks(ingredientCatalog, ingredientLooks, problems);
+
+            if (includeAppearance)
+                ValidateHorneyLooks(appearanceCatalog, horneySkinLooks, horneyOutfitLooks, problems);
+
             ValidateTooltipIdUniqueness(
                 result.ParticipatingProductIds,
                 result.ParticipatingVariantIds,
                 ingredientCatalog,
-                null,
+                includeAppearance ? appearanceCatalog : null,
                 productLooks,
                 variantLooks,
                 ingredientLooks,
-                null,
-                null,
+                includeAppearance ? horneySkinLooks : null,
+                includeAppearance ? horneyOutfitLooks : null,
                 problems);
 
             return problems;

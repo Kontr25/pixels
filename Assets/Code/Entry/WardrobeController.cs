@@ -178,7 +178,7 @@ namespace Game.Entry
         /// Нормализует состояние секции гардероба относительно актуального каталога при старте или восстановлении дня
         /// без лишней записи на диск (Inv-1, Inv-8).
         /// </summary>
-        public bool NormalizeOnDayStart()
+        public bool NormalizeOnDayStart(bool notifyAppearance = true)
         {
             if (_catalog == null)
                 return false;
@@ -202,7 +202,8 @@ namespace Game.Entry
             {
                 RefreshIfOpen();
                 WardrobeStateChanged?.Invoke();
-                AppearanceChanged?.Invoke(EquippedSkinId, EquippedOutfitId);
+                if (notifyAppearance)
+                    AppearanceChanged?.Invoke(EquippedSkinId, EquippedOutfitId);
             }
 
             return normalized;

@@ -37,7 +37,7 @@
 
 ## Сборки и границы знаний
 
-| Сборка | Роль | На кого ссылается | Чего никогда не знает |
+| Сборка | Роль | На кого ссылается | Запрещённые зависимости |
 |---|---|---|---|
 | `Game.Ids` | Справочник строковых ключей (`IdCatalog`, `IdCategory`, `IdFieldBinding`, `IdFieldKind`, `IdCheck`) | ни на один игровой узел | контент, правила, вид, хозяина, Odin Editor |
 | `Game.Player` | Ядро данных игрока: монеты, похоть, стартовые данные (`PlayerStartingDataAsset`), реестр подключаемых секций (`IPlayerStateSection`, `PlayerSectionSnapshot`, `PlayerStateSnapshot`, `PlayerState`) | ни на один игровой узел | контент, правила магазина, хозяина, вид, Naninovel |
@@ -45,14 +45,14 @@
 | `Game.Novel` | Проигрыватель сцен на Naninovel (`NovelScenePlayer : IScenePlayer`), включая `TryReadVariable` / `WriteVariable` | `Game.Host`, Naninovel | игрока, магазин, окна |
 | `Game.MainMenu` | Окна главного меню и паузы | `StarterKit.UI`, `UIStateSwitcher` | хозяина, игрока, магазин, Naninovel |
 | `Game.Shop` | Чистые правила и данные контента: конфиги (`ProductAsset`, `OrderAsset`, `GuestAsset`, `GuestCatalog`, `ShopDayConfig`), валидатор контента (`ShopContentValidator`), колода без повторов (`NoRepeatPool`, `ShopNoRepeatSection`), модель дня (`ShopDaySession`, `DayQueueBuilder`), модель обслуживания (`ServiceSession`, `ServiceOutcome`), шов `ICraftMode` | `Game.Ids`, `Game.Player` | вид, спрайты, префабы, UI-тексты, `Game.Host`, Naninovel, DOTween |
-| `Game.ShopView` | Отображение сцены `ShopDay.unity` (`ShopDayView` и панели на `UIStateSwitcher`), каталог вида и подсказок товаров (`ProductLookCatalog` на базе `StarterKit.Tooltips`), каталог вариаций внешности и имён гостей (`GuestLookCatalog`) | `StarterKit.UI`, `StarterKit.Localization`, `StarterKit.Tooltips`, `UIStateSwitcher`, UGUI, TMP, DOTween | `Game.Shop`, `Game.Host`, `Game.Player`, Naninovel |
+| `Game.ShopView` | Отображение сцены `ShopDay.unity` (`ShopDayView` и панели на `UIStateSwitcher`), каталог вида и подсказок товаров (`ProductLookCatalog` на базе `StarterKit.Tooltips`), каталог вариаций внешности и имён гостей (`GuestLookCatalog`) | `Game.Player`, `StarterKit.UI`, `StarterKit.Localization`, `StarterKit.Tooltips`, `Vortex.Tools.StateSwitcher`, `UnityEngine.UI`, `Unity.TextMeshPro` | `Game.Entry`, `Game.Host`, Naninovel, команды изменения модели и файловое хранилище |
 | `Game.Entry` | Точка сборки и контроллеры (`GameEntry`, `MainMenuController`, `PauseController`, `ShopDayController`, `ServiceController`, `ShopContentLookValidator`, `ShopSceneLoader`, `StubCraftMode : ICraftMode`) | все игровые сборки, `StarterKit.UI`, `StarterKit.Tooltips` | на неё не ссылается никто |
 | `Game.Tools.Inspector.Editor` (editor-only) | Редакторские выпадающие списки Odin Inspector по `IdCatalog` (`IdDropdown*`, `IdFieldProcessor`, `IdFieldTable`, `IdCatalogSource`, `IdOptions`) | `Game.Ids`, Odin Editor | не попадает в билд; на неё не ссылается никто |
 
 ## Потоки данных
 
 - **Вход (контент):** `IdCatalog` (`Assets/_Configs/Ids/`), стартовые данные игрока (`Assets/_Configs/Player/`), конфиги дня/гостей/заказов/товаров (`Assets/_Configs/Shop/`) и каталоги вида (`Game.ShopView`). Перед стартом дня валидатор проверяет `IdCatalog`, полноту конфигов и соответствие ID между правилами и каталогами вида — при ошибках старт дня останавливается со списком всех пропусков.
-- **Ход обслуживания:** `Game.ShopView` сообщает нажатия игрока событиями → контроллер в `Game.Entry` передаёт команды в чистую модель `Game.Shop` → модель сразу обновляет состояние и сообщает событиями → контроллер переводит изменения в данные вида для `Game.ShopView`.
+- **Ход обслуживания.** `Game.ShopView` сообщает о вводе событиями. Контроллер в `Game.Entry` запрашивает изменение через правила `Game.Shop` и ведёт фазы визита. Вид вправе читать состояние модели и получать её события напрямую. Для выбора товара и других составных панелей контроллер может передавать готовые данные. Вид не меняет модель.
 - **Выход (результат):** при завершении обслуживания (после сцены реакции) модель `Game.Shop` переходит в терминальное состояние и формирует неизменяемый итог `ServiceOutcome`. Контроллер передаёт дельты монет/похоти в `Game.Host`, который одной операцией обновляет `Game.Player`. Режим обслуживания никогда не меняет `Game.Player` напрямую.
 
 ## Швы (интерфейсы на границах)

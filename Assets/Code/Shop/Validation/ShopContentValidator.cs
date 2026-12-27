@@ -41,7 +41,22 @@ namespace Game.Shop
             GuestCatalog guestCatalog,
             CampaignConfig campaignConfig)
         {
+            return Validate(idCatalog, guestCatalog, campaignConfig, sharedIdCheck: null);
+        }
+
+        /// <summary>
+        /// Выполняет полную проверку контента кампании с возможностью переиспользовать общий <see cref="IdCheck"/>
+        /// без повторной индексации <see cref="IdCatalog"/>. Если <paramref name="sharedIdCheck"/> передан извне,
+        /// его ошибки выгружает вызывающий.
+        /// </summary>
+        public static ShopContentValidationResult Validate(
+            IdCatalog idCatalog,
+            GuestCatalog guestCatalog,
+            CampaignConfig campaignConfig,
+            IdCheck sharedIdCheck)
+        {
             var state = new ValidationState();
+            var ownsIdCheck = sharedIdCheck == null;
 
             if (idCatalog == null)
             {
@@ -55,7 +70,7 @@ namespace Game.Shop
                 for (var index = 0; index < catalogProblems.Count; index++)
                     state.Problems.Add($"IdCatalog '{idCatalog.name}': {catalogProblems[index]}");
 
-                state.IdCheck = new IdCheck(idCatalog);
+                state.IdCheck = sharedIdCheck ?? new IdCheck(idCatalog);
             }
 
             if (guestCatalog == null)
@@ -70,7 +85,7 @@ namespace Game.Shop
             if (campaignConfig != null)
                 ValidateCampaignConfig(campaignConfig, guestCatalog, state);
 
-            if (state.IdCheck != null && state.IdCheck.HasProblems)
+            if (ownsIdCheck && state.IdCheck != null && state.IdCheck.HasProblems)
             {
                 for (var index = 0; index < state.IdCheck.Problems.Count; index++)
                     state.Problems.Add($"Неизвестный ключ: {state.IdCheck.Problems[index]}");
@@ -367,11 +382,10 @@ namespace Game.Shop
             }
             else
             {
-                if (!state.SeenBiomeIds.Add(biome.BiomeId))
+                if (!state.BiomeIds.Add(biome.BiomeId))
                     state.Problems.Add($"BiomeConfig '{biome.name}': дубликат BiomeId '{biome.BiomeId}' в кампании.");
 
                 state.IdCheck?.Check(IdFieldKind.Biome, biome.BiomeId, $"BiomeConfig '{biome.name}'._biomeId");
-                state.BiomeIds.Add(biome.BiomeId);
             }
 
             if (float.IsNaN(biome.ServiceTimeSeconds)
@@ -461,11 +475,11 @@ namespace Game.Shop
                 if (state.ValidatedGuests.Add(guest))
                 {
                     RegisterParticipatingGuest(guest, state);
-                    ValidateGuestAllowedOrders(guest, campaignConfig, state);
+                    ValidateGuestAllowedOrdersOnce(guest, campaignConfig, state);
                 }
             }
 
-            if (anyDayUsesRegular && validRegularCount == 0)
+            if (anyDayUsesRegular && guestCatalog != null && validRegularCount == 0)
                 state.Problems.Add(
                     $"BiomeConfig '{biome.name}': пул RegularGuestIds пуст, хотя в днях биома заданы рядовые гости.");
         }
@@ -575,7 +589,7 @@ namespace Game.Shop
             }
             else if (guest.ClientType == GuestClientType.Story)
             {
-                ValidateGuestAllowedOrders(guest, campaignConfig, state);
+                ValidateGuestAllowedOrdersOnce(guest, campaignConfig, state);
             }
         }
 
@@ -653,6 +667,20 @@ namespace Game.Shop
             for (var index = 0; index < guest.SkinIds.Count; index++)
                 if (!string.IsNullOrWhiteSpace(guest.SkinIds[index]))
                     skins.Add(guest.SkinIds[index]);
+        }
+
+        /// <summary>
+        /// Проверяет допустимые заказы гостя не более одного раза за проход валидации.
+        /// </summary>
+        private static void ValidateGuestAllowedOrdersOnce(
+            GuestAsset guest,
+            CampaignConfig campaignConfig,
+            ValidationState state)
+        {
+            if (!state.ValidatedGuestOrders.Add(guest))
+                return;
+
+            ValidateGuestAllowedOrders(guest, campaignConfig, state);
         }
 
         /// <summary>
@@ -820,7 +848,7 @@ namespace Game.Shop
             }
 
             var hasValidProduct = false;
-            var seenOptionKeys = new HashSet<string>(StringComparer.Ordinal);
+            var seenOptionKeys = new HashSet<(string, string)>();
 
             for (var index = 0; index < options.Count; index++)
             {
@@ -846,26 +874,35 @@ namespace Game.Shop
                 ValidateProductAssetOnce(product, state);
 
                 var variantId = option.VariantId;
+                var normalizedVariantId = string.IsNullOrWhiteSpace(variantId) ? string.Empty : variantId.Trim();
 
-                if (!string.IsNullOrWhiteSpace(variantId))
+                if (!string.IsNullOrEmpty(variantId) && string.IsNullOrWhiteSpace(variantId))
                 {
-                    state.IdCheck?.Check(IdFieldKind.ProductVariant, variantId, $"{context}[{index}]._variantId");
-                    state.VariantIds.Add(variantId);
-
-                    if (product.FindVariant(variantId) == null)
+                    state.Problems.Add($"{context}: в варианте {index} указан пробельный VariantId.");
+                }
+                else if (normalizedVariantId.Length > 0)
+                {
+                    if (!string.Equals(variantId, normalizedVariantId, StringComparison.Ordinal))
                         state.Problems.Add(
-                            $"{context}: вариант '{variantId}' не найден в списке Variants товара '{product.name}'.");
+                            $"{context}: в варианте {index} указан VariantId '{variantId}' с лишними пробелами по краям.");
+
+                    state.IdCheck?.Check(IdFieldKind.ProductVariant, normalizedVariantId, $"{context}[{index}]._variantId");
+                    state.VariantIds.Add(normalizedVariantId);
+
+                    if (product.FindVariant(normalizedVariantId) == null)
+                        state.Problems.Add(
+                            $"{context}: вариант '{normalizedVariantId}' не найден в списке Variants товара '{product.name}'.");
                 }
 
                 if (!string.IsNullOrWhiteSpace(product.Id))
                 {
-                    var pairKey = product.Id + "\0" + variantId;
+                    var pairKey = (product.Id, normalizedVariantId);
 
                     if (!seenOptionKeys.Add(pairKey))
                     {
-                        var label = string.IsNullOrEmpty(variantId)
+                        var label = string.IsNullOrEmpty(normalizedVariantId)
                             ? $"'{product.Id}'"
-                            : $"('{product.Id}', '{variantId}')";
+                            : $"('{product.Id}', '{normalizedVariantId}')";
                         state.Problems.Add($"{context}: дубликат товара {label} в одном списке выбора.");
                     }
                 }
@@ -891,9 +928,8 @@ namespace Game.Shop
             {
                 if (state.SeenProductById.TryGetValue(product.Id, out var existingProduct) && existingProduct != product)
                 {
-                    if (state.ReportedDuplicateProducts.Add(product))
-                        state.Problems.Add(
-                            $"ProductAsset '{product.name}': дубликат идентификатора товара '{product.Id}' в кампании (уже используется в '{existingProduct.name}').");
+                    state.Problems.Add(
+                        $"ProductAsset '{product.name}': дубликат идентификатора товара '{product.Id}' в кампании (уже используется в '{existingProduct.name}').");
                 }
                 else
                 {
@@ -1037,7 +1073,7 @@ namespace Game.Shop
             CampaignConfig campaignConfig,
             ValidationState state)
         {
-            var pairKey = order.GetInstanceID() + ":" + guest.GetInstanceID();
+            var pairKey = (order, guest);
 
             if (!state.ValidatedLeavePairs.Add(pairKey))
                 return;
@@ -1115,11 +1151,6 @@ namespace Game.Shop
             public readonly HashSet<string> HorneyOutfitIds = new HashSet<string>(StringComparer.Ordinal);
 
             /// <summary>
-            /// Проверенные ключи биомов для контроля дубликатов.
-            /// </summary>
-            public readonly HashSet<string> SeenBiomeIds = new HashSet<string>(StringComparer.Ordinal);
-
-            /// <summary>
             /// Проверенные ключи дней для контроля дубликатов.
             /// </summary>
             public readonly HashSet<string> SeenDayIds = new HashSet<string>(StringComparer.Ordinal);
@@ -1148,9 +1179,9 @@ namespace Game.Shop
                 new Dictionary<string, ProductAsset>(StringComparer.Ordinal);
 
             /// <summary>
-            /// Товары, для которых уже зарегистрирован конфликт дубликата ID.
+            /// Гости, для которых уже проверен список допустимых заказов.
             /// </summary>
-            public readonly HashSet<ProductAsset> ReportedDuplicateProducts = new HashSet<ProductAsset>();
+            public readonly HashSet<GuestAsset> ValidatedGuestOrders = new HashSet<GuestAsset>();
 
             /// <summary>
             /// Проверенные ассеты гостей.
@@ -1170,7 +1201,7 @@ namespace Game.Shop
             /// <summary>
             /// Проверенные пары (заказ, гость) на наличие источника ухода.
             /// </summary>
-            public readonly HashSet<string> ValidatedLeavePairs = new HashSet<string>(StringComparer.Ordinal);
+            public readonly HashSet<(OrderAsset, GuestAsset)> ValidatedLeavePairs = new HashSet<(OrderAsset, GuestAsset)>();
 
             /// <summary>
             /// Проверка ключей по справочнику идентификаторов (может быть пустой, если каталог не задан).

@@ -153,6 +153,12 @@ namespace Game.Player
                 Directory.CreateDirectory(folder);
         }
 
+        /// <summary>Читает снимок с повтором при временной блокировке файла.</summary>
+        internal string ReadText(string path)
+        {
+            return Retry(path, () => File.ReadAllText(path, Utf8NoBom));
+        }
+
         /// <summary>
         /// Пишет текст в файл атомарной подменой через временный файл с повторами при блокировке системой.
         /// При сбое временный файл удаляется, а прежний файл остаётся нетронутым.
@@ -163,29 +169,69 @@ namespace Game.Player
 
             try
             {
-                for (var attempt = 1; ; attempt++)
+                Retry(path, () =>
                 {
-                    try
-                    {
-                        File.WriteAllText(temporary, text, Utf8NoBom);
-                        PutInPlace(temporary, path);
-
-                        if (attempt > 1)
-                            Debug.LogWarning($"Файл '{path}' подменён с попытки {attempt}: система держала его.");
-
-                        return;
-                    }
-                    catch (Exception exception) when (IsHeld(exception) && attempt < _writeAttempts)
-                    {
-                        if (_retryPauseMilliseconds > 0)
-                            Thread.Sleep(_retryPauseMilliseconds);
-                    }
-                }
+                    File.WriteAllText(temporary, text, Utf8NoBom);
+                    PutInPlace(temporary, path);
+                }, "подменён");
             }
             catch
             {
                 ForgetTemporary(temporary);
                 throw;
+            }
+        }
+
+        /// <summary>Удаляет файл, если он ещё существует.</summary>
+        public void DeleteFile(string path)
+        {
+            try
+            {
+                Retry(path, () => File.Delete(path));
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return;
+            }
+        }
+
+        /// <summary>Удаляет каталог вместе с контрольными точками.</summary>
+        public void DeleteDirectory(string path)
+        {
+            Retry(path, () =>
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, true);
+            });
+        }
+
+        /// <summary>Применяет общую политику повторов к операциям без результата.</summary>
+        private void Retry(string path, Action operation, string action = "удалён")
+        {
+            Retry(path, () =>
+            {
+                operation();
+                return true;
+            }, action);
+        }
+
+        /// <summary>Ограничивает число попыток и передаёт последнюю ошибку вызывающему коду.</summary>
+        private T Retry<T>(string path, Func<T> operation, string action = "прочитан")
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    var result = operation();
+                    if (attempt > 1)
+                        Debug.LogWarning($"Объект '{path}' {action} с попытки {attempt}.");
+                    return result;
+                }
+                catch (Exception exception) when (attempt < _writeAttempts && IsHeld(exception))
+                {
+                    if (_retryPauseMilliseconds > 0)
+                        Thread.Sleep(_retryPauseMilliseconds);
+                }
             }
         }
 
@@ -282,6 +328,9 @@ namespace Game.Player
         /// </summary>
         private static bool IsHeld(Exception exception)
         {
+            if (exception is FileNotFoundException || exception is DirectoryNotFoundException || exception is PathTooLongException || exception is DriveNotFoundException)
+                return false;
+
             return exception is IOException || exception is UnauthorizedAccessException;
         }
 

@@ -2,6 +2,7 @@
     "name": "Game.ShopView",
     "rootNamespace": "Game.ShopView",
     "references": [
+        "Game.Player",
         "StarterKit.UI",
         "StarterKit.Localization",
         "StarterKit.Tooltips",

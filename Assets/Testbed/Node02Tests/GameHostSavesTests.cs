@@ -214,6 +214,166 @@ namespace Game.Node02.Tests
             Assert.AreEqual(20, loaded.Result.Snapshot.Lust);
         }
 
+        /// <summary>Ни один отказ финала не публикует награды последнего гостя.</summary>
+        [UnityTest]
+        public IEnumerator FinalDay_FailuresKeepLastSuccessfulSave()
+        {
+            var storage = new MemoryPlayerStateStorage();
+            using var host = new GameHost(new FakeScenePlayer(), _startingData, storage, new ProgressionSection());
+            host.StartNewGame();
+            host.EnterShopDay();
+            host.WriteCalmPoint();
+            host.ChangeTogether(() => host.ApplyCurrenciesDelta(25, 0), writeAutosave: false);
+            storage.FailFinalWrite = true;
+            var pair = Wait(host.SaveFinalDayStartAndAutosaveAsync());
+            while (!pair.IsCompleted) yield return null;
+            Assert.IsFalse(pair.Result);
+            Assert.IsFalse(host.SaveFailed);
+            Assert.AreEqual(1, storage.AutosaveWriteCount);
+
+            var missing = Wait(host.RestoreFinalDayStartToAutosaveAsync());
+            while (!missing.IsCompleted) yield return null;
+            Assert.IsFalse(missing.Result);
+            Assert.IsTrue(host.SaveFailed);
+            Assert.AreEqual(1, storage.AutosaveWriteCount);
+
+            storage.FailFinalWrite = false;
+            var retry = Wait(host.SaveFinalDayStartAndAutosaveAsync());
+            while (!retry.IsCompleted) yield return null;
+            Assert.IsTrue(retry.Result);
+            Assert.IsFalse(host.SaveFailed);
+            host.ApplyCurrenciesDelta(10, 0);
+            host.ChangeTogether(() => host.ApplyCurrenciesDelta(50, 0), writeAutosave: false);
+            storage.FailNextAutosaveWrite = true;
+            var failed = Wait(host.RestoreFinalDayStartToAutosaveAsync());
+            while (!failed.IsCompleted) yield return null;
+            Assert.IsFalse(failed.Result);
+            Assert.IsTrue(host.SaveFailed);
+            var read = Wait(host.TryLoadAutosaveAsync());
+            while (!read.IsCompleted) yield return null;
+            Assert.AreEqual(135, read.Result.Snapshot.Coins);
+            Assert.AreEqual(185, host.Coins);
+            Assert.AreEqual(3, storage.AutosaveWriteCount);
+        }
+
+        /// <summary>Гарантирует завершение записи до перехода в меню и сохранение последней спокойной точки.</summary>
+        [UnityTest]
+        public IEnumerator FinalDay_WaitsForPendingSavesAndDefersExit()
+        {
+            var storage = new MemoryPlayerStateStorage();
+            using var host = new GameHost(new FakeScenePlayer(), _startingData, storage);
+            host.StartNewGame();
+            host.EnterShopDay();
+            var gate = new AwaitableCompletionSource();
+            storage.AutosaveWriteGate = gate;
+            host.ApplyCurrenciesDelta(10, 0);
+            host.ApplyCurrenciesDelta(20, 0);
+            var restore = Wait(host.RestoreFinalDayStartToAutosaveAsync());
+            host.ExitToMenu();
+            Assert.AreEqual(GameStage.ShopDay, host.Stage);
+            gate.SetResult();
+            while (!restore.IsCompleted) yield return null;
+            Assert.IsFalse(restore.Result);
+            Assert.AreEqual(GameStage.Transition, host.Stage);
+            var read = Wait(storage.ReadAutosaveAsync());
+            while (!read.IsCompleted) yield return null;
+            Assert.AreEqual(130, read.Result.Snapshot.Coins);
+        }
+
+        /// <summary>Проверяет типы при первом синхронном чтении и сохраняет совместимость с лишними полями.</summary>
+        [TestCase("shop_progression", "{\"ActiveDayVisits\":[{\"GuestId\":42}]}")]
+        [TestCase("shop_progression", "{\"DayIndex\":\"2\"}")]
+        [TestCase("scene_variables", "{\"Variables\":{}}")]
+        [TestCase("shop_no_repeat", "{\"Pools\":[{\"UsedIds\":1}]}")]
+        public void InitialRead_RejectsWrongFieldType(string key, string payload)
+        {
+            var storage = new MemoryPlayerStateStorage();
+            var snapshot = new PlayerStateSnapshot { Coins = 999 };
+            snapshot.Sections.Add(new PlayerSectionSnapshot { Key = key, Payload = payload });
+            storage.InjectRawAutosave(JsonUtility.ToJson(snapshot));
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex(key));
+            using var host = new GameHost(new FakeScenePlayer(), _startingData, storage,
+                new ProgressionSection(), new ShopNoRepeatSection());
+            Assert.AreEqual(PlayerStateReadResult.Unreadable, host.AutosaveStatus);
+            Assert.AreEqual(100, host.Coins);
+            Assert.AreEqual(0, storage.AutosaveWriteCount);
+        }
+
+        /// <summary>Неизвестный блок и дополнительные поля допустимы в старом сохранении.</summary>
+        [Test]
+        public void InitialRead_AcceptsUnknownSectionsAndMissingFields()
+        {
+            var storage = new MemoryPlayerStateStorage();
+            var snapshot = new PlayerStateSnapshot();
+            snapshot.Sections.Add(new PlayerSectionSnapshot { Key = "other", Payload = "{}" });
+            snapshot.Sections.Add(new PlayerSectionSnapshot { Key = "shop_progression", Payload = "{\"Extra\":42}" });
+            storage.InjectRawAutosave(JsonUtility.ToJson(snapshot));
+            using var host = new GameHost(new FakeScenePlayer(), _startingData, storage, new ProgressionSection());
+            Assert.IsTrue(host.CanContinue);
+        }
+
+        /// <summary>Прямая правка валют сохраняется вместе с фактической разницей после ограничения нулём.</summary>
+        [UnityTest]
+        public IEnumerator CurrencyChange_SavesActualDifferenceOnce()
+        {
+            var storage = new MemoryPlayerStateStorage();
+            using var host = new GameHost(new FakeScenePlayer(), _startingData, storage, new ProgressionSection());
+            host.StartNewGame();
+            host.EnterShopDay();
+            var before = host.Coins;
+            void Record(int coins, int lust)
+            {
+                host.ChangeSection<ProgressionSection>(section => section.RecordCurrencyChange(coins - before, 0));
+            }
+
+            host.CurrenciesChanged += Record;
+            try
+            {
+                host.ApplyCurrenciesDelta(-150, 0);
+            }
+            finally
+            {
+                host.CurrenciesChanged -= Record;
+            }
+
+            var read = Wait(host.TryLoadAutosaveAsync());
+            while (!read.IsCompleted) yield return null;
+            Assert.AreEqual(1, storage.AutosaveWriteCount);
+            Assert.AreEqual(0, read.Result.Snapshot.Coins);
+            var block = read.Result.Snapshot.Sections.Find(section => section.Key == ProgressionSection.SectionKey);
+            Assert.AreEqual(-100, JsonUtility.FromJson<ProgressionSnapshot>(block.Payload).TotalCoinsDelta);
+        }
+
+        /// <summary>Продолжение того же утра не требует записи, изменившийся баланс требует новой пары.</summary>
+        [UnityTest]
+        public IEnumerator FinalMorning_SkipsMatchingPairAndUpdatesChangedSnapshot()
+        {
+            var storage = new MemoryPlayerStateStorage();
+            using var host = new GameHost(new FakeScenePlayer(), _startingData, storage, new ProgressionSection());
+            host.StartNewGame();
+            host.EnterShopDay();
+            var first = Wait(host.SaveFinalDayStartAndAutosaveAsync());
+            while (!first.IsCompleted) yield return null;
+            Assert.IsTrue(first.Result);
+
+            storage.FailFinalWrite = true;
+            var same = Wait(host.EnsureFinalDayStartSavedAsync());
+            while (!same.IsCompleted) yield return null;
+            Assert.IsTrue(same.Result);
+            Assert.AreEqual(1, storage.AutosaveWriteCount);
+
+            host.ChangeTogether(() => host.ApplyCurrenciesDelta(1, 0), writeAutosave: false);
+            var changed = Wait(host.EnsureFinalDayStartSavedAsync());
+            while (!changed.IsCompleted) yield return null;
+            Assert.IsFalse(changed.Result);
+            Assert.AreEqual(1, storage.AutosaveWriteCount);
+            storage.FailFinalWrite = false;
+            var retry = Wait(host.EnsureFinalDayStartSavedAsync());
+            while (!retry.IsCompleted) yield return null;
+            Assert.IsTrue(retry.Result);
+            Assert.AreEqual(2, storage.AutosaveWriteCount);
+        }
+
         /// <summary>
         /// Ожидает Awaitable с возвращаемым значением как Task.
         /// </summary>

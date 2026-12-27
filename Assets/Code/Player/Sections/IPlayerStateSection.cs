@@ -11,6 +11,9 @@ namespace Game.Player
         /// </summary>
         string Key { get; }
 
+        /// <summary>Тип снимка для проверки полей до восстановления раздела.</summary>
+        System.Type PayloadType { get; }
+
         /// <summary>
         /// Стартовое состояние раздела для новой игры.
         /// </summary>

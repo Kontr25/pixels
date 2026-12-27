@@ -192,7 +192,7 @@ namespace Game.Node02.Tests
             Assert.IsTrue(DayQueueBuilder.TryRestoreVisits(
                 restored.ActiveDayVisits,
                 restored.NextVisitIndex,
-                campaign,
+                DayQueueBuilder.CollectFixedOrders(campaign.Biomes),
                 fixture.GuestCatalog,
                 out var exactRemaining));
             Assert.AreEqual(2, exactRemaining.Count);
@@ -207,7 +207,7 @@ namespace Game.Node02.Tests
             var stillValid = DayQueueBuilder.TryRestoreVisits(
                 restored.ActiveDayVisits,
                 restored.NextVisitIndex,
-                shrunkCampaign,
+                DayQueueBuilder.CollectFixedOrders(shrunkCampaign.Biomes),
                 shrunkCatalog,
                 out _);
             Assert.IsFalse(stillValid);
@@ -228,10 +228,59 @@ namespace Game.Node02.Tests
 
             var outOfBounds = new ProgressionSection();
             outOfBounds.BeginDay(5, 9, visits);
-            Assert.IsTrue(outOfBounds.ClampProgression(biomeCount: 1, clampedBiomeDaysCount: 1));
+            var (biomeIndex, dayIndex) = ProgressionSection.ResolveDay(
+                campaign.Biomes, outOfBounds.BiomeIndex, outOfBounds.DayIndex);
+            Assert.AreEqual(5, outOfBounds.BiomeIndex);
+            outOfBounds.StartDay(biomeIndex, dayIndex, biome, fixture.GuestCatalog, noRepeat, new System.Random(5));
             Assert.AreEqual(0, outOfBounds.BiomeIndex);
             Assert.AreEqual(0, outOfBounds.DayIndex);
-            Assert.AreEqual(DayProgressStage.NotStarted, outOfBounds.DayStage);
+            Assert.AreEqual(DayProgressStage.MorningPending, outOfBounds.DayStage);
+        }
+
+        /// <summary>Ошибка после выбора гостя не сдвигает колоды и не очищает прогрессию.</summary>
+        [Test]
+        public void StartDay_FailedDrawPreservesBothSections()
+        {
+            var fixture = CreateFixture();
+            var day = CreateDay("day", null, 2, 2);
+            var valid = CreateBiome("valid", new[] { fixture.RegA.Id }, new[] { day });
+            var invalid = CreateBiome("invalid", new[] { "missing" }, new[] { day });
+            var decks = new ShopNoRepeatSection();
+            var progress = new ProgressionSection();
+            var random = new System.Random(7);
+            progress.StartDay(1, 0, valid, fixture.GuestCatalog, decks, random);
+            progress.MarkMorningCompleted();
+            progress.RecordCurrencyChange(15, 2);
+            var before = progress.WritePayload();
+            var poolBefore = decks.WritePayload();
+            Assert.Throws<System.InvalidOperationException>(() =>
+                progress.StartDay(0, 0, invalid, fixture.GuestCatalog, decks, random));
+            Assert.AreEqual(before, progress.WritePayload());
+            Assert.AreEqual(poolBefore, decks.WritePayload());
+        }
+
+        /// <summary>Пустой идентификатор в остатке не уменьшает число ожидаемых гостей.</summary>
+        [Test]
+        public void Restore_IncompleteVisitRebuildsWholeRemainder()
+        {
+            var fixture = CreateFixture();
+            var day = CreateDay("day", null, 3, 3);
+            var biome = CreateBiome("biome", new[] { fixture.RegA.Id }, new[] { day });
+            var decks = new ShopNoRepeatSection();
+            var progress = new ProgressionSection();
+            var random = new System.Random(7);
+            var visits = progress.StartDay(0, 0, biome, fixture.GuestCatalog, decks, random);
+            progress.MarkMorningCompleted();
+            progress.RecordVisitResult(ServiceResultKind.SuccessRegular, visits[0], biome.BiomeId, 0, 1);
+            var snapshot = JsonUtility.FromJson<ProgressionSnapshot>(progress.WritePayload());
+            snapshot.ActiveDayVisits[1].OrderId = "";
+            progress.ReadPayload(JsonUtility.ToJson(snapshot));
+            Assert.AreEqual(3, progress.ActiveDayVisits.Count);
+            Assert.IsFalse(DayQueueBuilder.TryRestoreVisits(progress.ActiveDayVisits, progress.NextVisitIndex,
+                DayQueueBuilder.CollectFixedOrders(new[] { biome }), fixture.GuestCatalog, out _));
+            Assert.AreEqual(2, progress.RebuildRemaining(biome, fixture.GuestCatalog, decks, random).Count);
+            Assert.AreEqual(1, progress.ServedCount);
+            Assert.AreEqual(1, progress.NextVisitIndex);
         }
 
         /// <summary>

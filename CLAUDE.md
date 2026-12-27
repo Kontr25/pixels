@@ -141,8 +141,8 @@ which ones exist is decided by the tech lead.
   the game decides. Naninovel never opens screens, never owns progress, saves, the title menu, the language or the volumes.
   It sits behind an interface of the host; its types live in one wrapper assembly (plus waiting for the engine to start in
   the bootstrap).
-- **MVC and events everywhere.** The model changes and reports it through events, the controller carries the change to the
-  view in the view's own types, the view reports input through events. The view never reads the model.
+- **MVC and events everywhere.** Views may read model state and subscribe directly to model events.
+  Only controllers initiate gameplay changes. Models never depend on views. Views report input through events.
 - **Mode ≠ screen.** A mode (a battle, a squad assembly) receives an input and returns a result to whoever started it.
   A screen (a world map) receives the host and works through its operations.
 - **Shared data lives in no mode.** Player data is a small core plus sections declared by the mechanics themselves; the
@@ -158,7 +158,7 @@ References go one way only, from the top layer to the bottom one:
 ```
 Entry ──► everything in the game          (composition root; nobody references it)
 Controller of a mechanic ──► its rules, its view, shared catalogs
-View of a mechanic ──► UI primitives, look catalogs, shared enums, localization
+View of a mechanic ──► read-only model API, UI primitives, look catalogs, shared enums, localization
 Rules of a mechanic ──► its data, shared enums, player data where it declares a save section
 Game (host) ──► Player                    (knows neither the modes inside nor the narrative engine)
 UI, Audio, Localization, shared enums, key catalogs ──► no game node
@@ -168,7 +168,7 @@ Testbed, Tools ──► whatever they need     (nobody references them)
 | Layer | May never know | Why |
 |---|---|---|
 | rules and data | the view, the host, the narrative engine, DOTween, looks | the rules run without a picture and without pauses |
-| view of a mechanic with its own controller | the rules, the controller, the host, player data | it plays the controller's records and reports input, decides nothing |
+| view of a mechanic | controller implementations, the host, model commands, storage | it observes state, renders it and reports input |
 | player data | content, rules, the host, the view | a save is neither content nor rules |
 | host | the inside of modes, the view, the narrative engine | it passes a mode's input and result as is |
 | shared layer (`UI`, `Audio`, `Localization`…) | everything about the game | the primitives are reused anywhere |
@@ -180,8 +180,9 @@ Testbed, Tools ──► whatever they need     (nobody references them)
 - **A new reference between assemblies** is an architectural decision: ask first.
 - Reverse references (rules → view, model → host) are never added. If it seems impossible to do without one, a seam is
   needed (an interface in the lower assembly, the implementation in the upper one) — offer it to the developer.
-- **Changing a model is closed by the compiler**: `internal` inside, a narrow public entry outside. Nothing is added to
-  the model for the sake of cheats and labs, and access is never opened to the view.
+- **Keep model writes behind a compiler-enforced boundary.** Use internal mutation and narrow command APIs.
+  Give views read-only access to the data they display. Never expose mutable collections, writable sections or
+  command-capable references through that access. Nothing is added to the model for the sake of cheats and labs.
 
 ---
 
@@ -190,11 +191,11 @@ Testbed, Tools ──► whatever they need     (nobody references them)
 1. **The model knows nothing about the view.** In rules and data — no sprites, prefabs, animation frames, on-screen
    texts, camera, DOTween, no `MonoBehaviour` in the rules. Appearance lives in the view catalogs. The model holds only
    what means something to the rules.
-2. **The view computes nothing and never reads the model.** Everything visible is brought by the controller in the
-   view's own types (numbers, keys, participant indices); changes come as events. Not even "read only" references from
-   the view to the model. If a new piece of data is needed, the model and the controller are extended, not the view.
-   Turning a number into text is not computing. A simple screen with no controller assembly of its own draws a ready
-   snapshot of its rules.
+2. **The view observes the model.** A view may read public state and subscribe directly to its change events.
+   Render the initial state on binding, detach before rebinding and unsubscribe on release. The view may format data
+   and manage its own visual state. It never writes to the model, invokes gameplay commands or evaluates game rules.
+   Controllers may supply snapshots for composite displays and direct playback. A pass-through event is unnecessary
+   when the model already exposes the required state and notification.
 3. **Rules before the view.** The model changes immediately, the animation plays back what already happened.
    An interrupted playback does not cancel the result.
 4. **Timing belongs to the view.** The rules have no pauses and no delays: the view holds the pauses and the
@@ -231,12 +232,12 @@ Testbed, Tools ──► whatever they need     (nobody references them)
 ## 6. Code rules
 
 ### MVC
-- **Model** — state and rules; does not depend on `MonoBehaviour`, UGUI, DOTween, camera or sprites; does not handle
-  input; does not hand out mutable state without need.
-- **View** — displays, and reports actions through events; does not compute results, victory or order; does not
-  decide the course of the game; discrete states go through UIStateSwitcher.
-- **Controller** — subscribes to the View and the Model, drives the phases and the sequence; holds no visual settings;
-  does not turn into a God Object — independent responsibilities move into small classes.
+- **Model** — owns state and rules, applies commands and reports changes. It has no dependency on the view,
+  `MonoBehaviour`, UGUI, DOTween, camera or sprites and never handles UI input.
+- **View** — reads model state, observes events and reports user actions. It never decides outcomes or turn order.
+  Discrete visual states go through UIStateSwitcher.
+- **Controller** — handles input, initiates model changes through the rules or the host (§5.5) and coordinates
+  phases. Keep visual settings in the view and separate independent responsibilities into small classes.
 
 ### OOP / SOLID
 - One class — one clear responsibility. Long classes and methods get split.

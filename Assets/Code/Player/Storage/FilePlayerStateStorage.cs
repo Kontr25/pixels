@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Text;
 using UnityEngine;
 
 namespace Game.Player
@@ -13,11 +12,6 @@ namespace Game.Player
     public sealed class FilePlayerStateStorage : IPlayerStateStorage
     {
         /// <summary>
-        /// Кодировка UTF-8 для чтения файлов сохранений.
-        /// </summary>
-        private static readonly Encoding Utf8Encoding = new UTF8Encoding(false);
-
-        /// <summary>
         /// Общий замок: одновременно выполняется не более одной дисковой операции носителя.
         /// </summary>
         private readonly object _gate = new object();
@@ -26,6 +20,11 @@ namespace Game.Player
         /// Разметка папки сохранений и правила подмены файлов.
         /// </summary>
         private readonly PlayerSaveLayout _layout;
+
+        /// <summary>
+        /// Выполнялось ли уже первичное сканирование папки сохранений на чужие и временные файлы.
+        /// </summary>
+        private bool _foreignEntriesReported;
 
         /// <summary>
         /// Создаёт файловый носитель в указанной папке с настройками повторов подмены файла.
@@ -45,7 +44,7 @@ namespace Game.Player
         /// </summary>
         public Awaitable<bool> HasAutosaveAsync()
         {
-            return InBackground(CheckAutosave);
+            return InBackground(() => CheckAutosave().Result == PlayerStateReadResult.Ok);
         }
 
         /// <summary>
@@ -64,7 +63,7 @@ namespace Game.Player
         /// </summary>
         public Awaitable<PlayerStateRead> ReadAutosaveAsync()
         {
-            return InBackground(() => ReadSnapshot(_layout.AutosavePath, "автосохранение"));
+            return InBackground(CheckAutosave);
         }
 
         /// <summary>
@@ -144,19 +143,23 @@ namespace Game.Player
         /// <summary>
         /// Выполняет проверку чужих файлов и читаемости автосохранения в фоне.
         /// </summary>
-        private bool CheckAutosave()
+        private PlayerStateRead CheckAutosave()
         {
-            try
+            if (!_foreignEntriesReported)
             {
-                _layout.ReportForeignEntries();
-            }
-            catch (Exception exception)
-            {
-                Debug.LogWarning($"Не удалось просканировать папку сохранений '{_layout.Root}': {exception.Message}");
+                _foreignEntriesReported = true;
+
+                try
+                {
+                    _layout.ReportForeignEntries();
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogWarning($"Не удалось просканировать папку сохранений '{_layout.Root}': {exception.Message}");
+                }
             }
 
-            var read = ReadSnapshot(_layout.AutosavePath, "автосохранение");
-            return read.Result == PlayerStateReadResult.Ok;
+            return ReadSnapshot(_layout.AutosavePath, "автосохранение");
         }
 
         /// <summary>
@@ -181,16 +184,17 @@ namespace Game.Player
         /// <summary>
         /// Читает файл с диска и проверяет снимок через <see cref="PlayerSnapshotCheck"/>.
         /// </summary>
-        private static PlayerStateRead ReadSnapshot(string path, string label)
+        private PlayerStateRead ReadSnapshot(string path, string label)
         {
-            if (!File.Exists(path))
-                return PlayerStateRead.Missing();
-
             string json;
 
             try
             {
-                json = File.ReadAllText(path, Utf8Encoding);
+                json = _layout.ReadText(path);
+            }
+            catch (Exception exception) when (exception is FileNotFoundException || exception is DirectoryNotFoundException)
+            {
+                return PlayerStateRead.Missing();
             }
             catch (Exception exception)
             {
@@ -208,20 +212,14 @@ namespace Game.Player
         }
 
         /// <summary>
-        /// Удаляет файл снимка и его возможный временный файл.
+        /// Удаляет файл снимка и его возможный временный файл с повторами при блокировке системой.
         /// </summary>
-        private static bool DeleteSnapshotFile(string path, string label)
+        private bool DeleteSnapshotFile(string path, string label)
         {
             try
             {
-                if (File.Exists(path))
-                    File.Delete(path);
-
-                var temporary = path + PlayerSaveLayout.TemporarySuffix;
-
-                if (File.Exists(temporary))
-                    File.Delete(temporary);
-
+                _layout.DeleteFile(path);
+                _layout.DeleteFile(path + PlayerSaveLayout.TemporarySuffix);
                 return true;
             }
             catch (Exception exception)
@@ -232,25 +230,19 @@ namespace Game.Player
         }
 
         /// <summary>
-        /// Удаляет все игровые сохранения, не трогая посторонние файлы в корневой папке.
+        /// Удаляет все игровые сохранения, не трогая посторонние файлы в корневой папке:
+        /// сначала контрольные точки и точку финала, а активное автосохранение — в последнюю очередь.
         /// </summary>
         private bool ClearAllFiles()
         {
             var success = true;
-
-            if (!DeleteSnapshotFile(_layout.AutosavePath, "автосохранение"))
-                success = false;
-
-            if (!DeleteSnapshotFile(_layout.FinalDayStartPath, "служебная точка начала финального дня"))
-                success = false;
-
             var checkpointsFolder = _layout.CheckpointsFolder;
 
             if (Directory.Exists(checkpointsFolder))
             {
                 try
                 {
-                    Directory.Delete(checkpointsFolder, true);
+                    _layout.DeleteDirectory(checkpointsFolder);
                 }
                 catch (Exception exception)
                 {
@@ -258,6 +250,12 @@ namespace Game.Player
                     success = false;
                 }
             }
+
+            if (success && !DeleteSnapshotFile(_layout.FinalDayStartPath, "служебная точка начала финального дня"))
+                success = false;
+
+            if (success && !DeleteSnapshotFile(_layout.AutosavePath, "автосохранение"))
+                success = false;
 
             return success;
         }

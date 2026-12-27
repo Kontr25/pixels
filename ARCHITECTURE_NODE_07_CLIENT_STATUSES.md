@@ -55,12 +55,12 @@
 
 При любом из вариантов границы остальных сборок не нарушаются (`Game.Shop` и `Game.Economy` не ссылаются друг на друга; кража ингредиентов со склада и списание доп. рецепта координируются в `Game.Entry` через `InventorySection.TakeUpTo`):
 
-| Сборка | Роль в Узле 07 | На кого ссылается | Чего никогда не знает |
+| Сборка | Роль в Узле 07 | На кого ссылается | Запрещённые зависимости |
 |---|---|---|---|
 | `Game.Ids` | Добавление `ClientStatus` (и `ProductTag` при выборе тегов) в конец `IdFieldKind` | ни на кого | контент, правила, вид, хозяина, Odin Editor |
 | `Game.Modifiers` | Расширение `VisitModifierContext` списком активных `StatusIds` (по умолчанию пустой) | ни на кого | правила статусов, магазин, экономику, `Game.Player`, `Game.Host`, вид |
 | `Game.Shop` *(или `Game.Statuses` + `Game.Shop`)* | Каталог статусов и несовместимостей, настройки спавна на биом/день, генерация статусов (включая ВИП и `NoRepeatPool`), сохранение `StatusIds` в `PlannedVisit` / `ProgressionSection`, теги в `ProductAsset`, `StatusModifierSource : IVisitModifierSource`, расширение `ServiceSession` / `ServiceOutcome` под спецдействия и исходы всех 9 статусов, чистый таймер блокировки окна Дебошира, шов пост-визитного эпизода (при выборе варианта А/Б вопроса 7), проверки в `ShopContentValidator` | `Game.Ids`, `Game.Player`, `Game.Modifiers` *(+ `Game.Statuses` в варианте Б)* | `Game.Economy`, `Game.Appearance`, вид, спрайты, `Game.Host`, Naninovel, DOTween |
-| `Game.ShopView` | `StatusLookCatalog` (`StarterKit.Tooltips`), панель иконок статусов гостя, кнопки особых действий обслуживания, индикация/таймер блокировки окна магазина (Дебошир), заглушка пост-визитного эпизода (при выборе 7А) — всё на `UIStateSwitcher` | `StarterKit.*`, `UIStateSwitcher`, UGUI, TMP, DOTween | `Game.Statuses`, `Game.Shop`, `Game.Modifiers`, `Game.Economy`, `Game.Appearance`, `Game.Host`, `Game.Player`, Naninovel |
+| `Game.ShopView` | `StatusLookCatalog` (`StarterKit.Tooltips`), панель иконок статусов гостя, кнопки особых действий обслуживания, индикация/таймер блокировки окна магазина (Дебошир), заглушка пост-визитного эпизода (при выборе 7А) — всё на `UIStateSwitcher` | `Game.Player`, `StarterKit.UI`, `StarterKit.Localization`, `StarterKit.Tooltips`, `Vortex.Tools.StateSwitcher`, `UnityEngine.UI`, `Unity.TextMeshPro` | `Game.Entry`, `Game.Host`, Naninovel, команды изменения модели и файловое хранилище |
 | `Game.Entry` | Регистрация `StatusModifierSource` в `VisitModifierRegistry`, координация спецдействий, доп. товара, кражи ингредиентов (`InventorySection.TakeUpTo`), блокировки окна Дебошира в паузе «Пустой магазин», заглушки эпизода Узла 08 и сквозная проверка `StatusLookCatalog` + глобальной уникальности 6 каталогов подсказок в `ShopContentLookValidator` | все игровые сборки, `StarterKit.*` | на неё не ссылается никто |
 | `Game.Tools.Inspector.Editor` | Регистрация новых ID-полей статусов (и тегов товаров) в `IdFieldTable` | `Game.Ids`, Odin Editor | не попадает в билд |
 
@@ -76,7 +76,7 @@
   1. Перед запуском `ServiceSession` контроллер кладёт `visit.StatusIds` в `VisitModifierContext`; `VisitModifierRegistry` собирает числовые модификаторы статусов вместе с остальными источниками (заказ, скин NPC, внешность Хорни, предпочтения).
   2. `ShopDayView` показывает иконки статусов гостя (с подсказками из `StatusLookCatalog`) и кнопки особых действий; нажатия приходят событиями в `ServiceController` → команды в `ServiceSession` → обновление состояния и вида.
   3. После завершения обслуживания (и опционального пост-визитного эпизода для Эксгибициониста) `ServiceOutcome` содержит итоговые дельты валют, список списываемых ингредиентов (рецепты + возможная кража Вора) и флаг/длительность блокировки окна Дебошира.
-  4. `ShopDayController.CommitVisitOutcome` атомарно применяет валюты, безопасное списание ингредиентов через `InventorySection.TakeUpTo` и фиксацию визита в `ProgressionSection` внутри одного `GameHost.ChangeTogether`.
+  4. `ShopDayAccounting.Commit` атомарно применяет валюты, безопасное списание ингредиентов через `InventorySection.TakeUpTo` и фиксацию визита в `ProgressionSection` внутри одного `GameHost.ChangeTogether`.
   5. Если сработала блокировка окна Дебошира, в «Пустом магазине» запускается чистый таймер блокировки (приостанавливается на паузе): кнопка «Следующий» заблокирована до истечения таймера, при этом магазин ресурсов и гардероб остаются управляемыми по правилам «Пустого магазина».
 
 ## Швы и точки расширения

@@ -46,6 +46,9 @@ namespace Game.Shop
         /// </summary>
         public string Key => SectionKey;
 
+        /// <summary>Тип снимка для проверки полей до восстановления раздела.</summary>
+        public System.Type PayloadType => typeof(PayloadData);
+
         /// <summary>
         /// Стартовое состояние раздела для новой игры (пустой набор колод).
         /// </summary>
@@ -74,14 +77,51 @@ namespace Game.Shop
 
         /// <summary>
         /// Вытягивает следующий идентификатор из указанной колоды без повторов.
+        /// Новая колода добавляется в раздел только после успешного выбора.
         /// </summary>
         public string Draw(string poolKey, IReadOnlyList<string> activeCandidates, System.Random random)
         {
             if (string.IsNullOrWhiteSpace(poolKey))
                 throw new ArgumentException("Ключ колоды без повторов не может быть пустым.", nameof(poolKey));
 
-            var state = GetOrCreatePool(poolKey);
-            return NoRepeatPool.Draw(state, activeCandidates, random);
+            var existing = FindPool(poolKey);
+
+            if (existing != null)
+                return NoRepeatPool.Draw(existing, activeCandidates, random);
+
+            var created = new NoRepeatPoolState
+            {
+                PoolKey = poolKey,
+                UsedIds = new List<string>(),
+                LastPickedId = string.Empty
+            };
+
+            var picked = NoRepeatPool.Draw(created, activeCandidates, random);
+            _pools.Add(created);
+            return picked;
+        }
+
+        /// <summary>Собирает очередь на копиях колод и принимает выборку только после успешной сборки.</summary>
+        internal void WithDraft(Action<ShopNoRepeatSection> build)
+        {
+            var draft = new ShopNoRepeatSection();
+            foreach (var pool in _pools)
+                draft._pools.Add(CopyPool(pool));
+
+            build(draft);
+            _pools.Clear();
+            _pools.AddRange(draft._pools);
+        }
+
+        /// <summary>Отделяет историю выборки от изменяемого списка исходной колоды.</summary>
+        private static NoRepeatPoolState CopyPool(NoRepeatPoolState pool)
+        {
+            return new NoRepeatPoolState
+            {
+                PoolKey = pool.PoolKey,
+                UsedIds = pool.UsedIds != null ? new List<string>(pool.UsedIds) : new List<string>(),
+                LastPickedId = pool.LastPickedId ?? string.Empty
+            };
         }
 
         /// <summary>
@@ -118,39 +158,13 @@ namespace Game.Shop
                     if (pool == null || string.IsNullOrWhiteSpace(pool.PoolKey) || FindPool(pool.PoolKey) != null)
                         continue;
 
-                    _pools.Add(new NoRepeatPoolState
-                    {
-                        PoolKey = pool.PoolKey,
-                        UsedIds = pool.UsedIds != null ? new List<string>(pool.UsedIds) : new List<string>(),
-                        LastPickedId = pool.LastPickedId ?? string.Empty
-                    });
+                    _pools.Add(CopyPool(pool));
                 }
             }
             catch (Exception exception)
             {
                 Debug.LogWarning($"Раздел '{SectionKey}': не удалось прочитать данные колод ({exception.Message}).");
             }
-        }
-
-        /// <summary>
-        /// Возвращает существующее состояние колоды или создаёт новое.
-        /// </summary>
-        private NoRepeatPoolState GetOrCreatePool(string poolKey)
-        {
-            var existing = FindPool(poolKey);
-
-            if (existing != null)
-                return existing;
-
-            var created = new NoRepeatPoolState
-            {
-                PoolKey = poolKey,
-                UsedIds = new List<string>(),
-                LastPickedId = string.Empty
-            };
-
-            _pools.Add(created);
-            return created;
         }
 
         /// <summary>

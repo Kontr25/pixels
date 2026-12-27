@@ -81,6 +81,26 @@ namespace Game.Node02.Tests
                     $"Ожидался отказ для '{rejected[index]}'.");
         }
 
+        /// <summary>Снимает временную блокировку до исчерпания попыток чтения.</summary>
+        [UnityTest]
+        public IEnumerator FileStorage_RetriesLockedRead()
+        {
+            var storage = new FilePlayerStateStorage(_tempFolder, 20, 20);
+            var path = Path.Combine(_tempFolder, PlayerSaveLayout.AutosaveFileName);
+            File.WriteAllText(path, JsonUtility.ToJson(CreateValidSnapshot(80, 5, "ok")));
+            Task<PlayerStateRead> read;
+            using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                read = Wait(storage.ReadAutosaveAsync());
+                var delay = Task.Delay(70);
+                while (!delay.IsCompleted) yield return null;
+            }
+
+            while (!read.IsCompleted) yield return null;
+            Assert.AreEqual(PlayerStateReadResult.Ok, read.Result.Result);
+            Assert.AreEqual(80, read.Result.Snapshot.Coins);
+        }
+
         /// <summary>
         /// Проверяет атомарную запись и чтение автосохранения, финальной точки и контрольной точки, а также ClearAll.
         /// </summary>
@@ -114,7 +134,8 @@ namespace Game.Node02.Tests
 
             LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("чужой файл|Временный файл"));
             LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("чужой файл|Временный файл"));
-            var hasAfter = Wait(storage.HasAutosaveAsync());
+            var restarted = new FilePlayerStateStorage(_tempFolder, 5, 20);
+            var hasAfter = Wait(restarted.HasAutosaveAsync());
             while (!hasAfter.IsCompleted) yield return null;
             Assert.IsTrue(hasAfter.Result);
 

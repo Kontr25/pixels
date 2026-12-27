@@ -1,6 +1,7 @@
 using System;
 using Game.Host;
 using Game.MainMenu;
+using Game.Player;
 using StarterKit.Localization;
 using StarterKit.UI;
 
@@ -34,6 +35,16 @@ namespace Game.Entry
         private readonly string _confirmNewGameKey;
 
         /// <summary>
+        /// Показывает ошибку начального чтения даже при синхронном ответе носителя.
+        /// </summary>
+        private readonly Action _reportUnreadable;
+
+        /// <summary>
+        /// При ошибке чтения оставляем повторную попытку и защищаем файл от удаления.
+        /// </summary>
+        private bool HasSave => _host.AutosaveStatus != PlayerStateReadResult.Missing;
+
+        /// <summary>
         /// Идёт ли сейчас ожидание ответа игрока в окне подтверждения.
         /// </summary>
         private bool _confirmingNewGame;
@@ -50,11 +61,13 @@ namespace Game.Entry
             GameHost host,
             MainMenuView view,
             ConfirmDialog confirmDialog = null,
-            string confirmNewGameKey = null)
+            string confirmNewGameKey = null,
+            Action reportUnreadable = null)
         {
             _host = host ?? throw new ArgumentNullException(nameof(host));
             _view = view ?? throw new ArgumentNullException(nameof(view));
             _confirmDialog = confirmDialog;
+            _reportUnreadable = reportUnreadable;
             _confirmNewGameKey = confirmNewGameKey ?? string.Empty;
 
             _host.StageChanged += OnStageChanged;
@@ -64,6 +77,9 @@ namespace Game.Entry
             _view.NewGameClicked += OnNewGameClicked;
             _view.QuitClicked += Quit;
             OnStageChanged(_host.Stage);
+
+            if (_host.Stage == GameStage.Menu && !_host.IsCheckingAutosave && _host.AutosaveStatus == PlayerStateReadResult.Unreadable)
+                _reportUnreadable?.Invoke();
         }
 
         /// <summary>
@@ -81,7 +97,8 @@ namespace Game.Entry
             _view.ContinueClicked -= OnContinueClicked;
             _view.NewGameClicked -= OnNewGameClicked;
             _view.QuitClicked -= Quit;
-            _confirmDialog?.Dismiss();
+            if (_confirmingNewGame && _confirmDialog != null)
+                _confirmDialog.Dismiss();
         }
 
         /// <summary>
@@ -91,11 +108,12 @@ namespace Game.Entry
         {
             if (stage == GameStage.Menu)
             {
-                _view.Show(_host.CanContinue, _host.IsCheckingAutosave);
+                _view.Show(HasSave, _host.IsCheckingAutosave);
             }
             else
             {
-                _confirmDialog?.Dismiss();
+                if (_confirmingNewGame && _confirmDialog != null)
+                    _confirmDialog.Dismiss();
                 _view.Hide();
             }
         }
@@ -106,7 +124,7 @@ namespace Game.Entry
         private void OnCanContinueChanged(bool canContinue)
         {
             if (_host.Stage == GameStage.Menu)
-                _view.SetLoading(_host.IsCheckingAutosave, canContinue);
+                _view.SetLoading(_host.IsCheckingAutosave, HasSave);
         }
 
         /// <summary>
@@ -114,8 +132,13 @@ namespace Game.Entry
         /// </summary>
         private void OnCheckingAutosaveChanged(bool isChecking)
         {
-            if (_host.Stage == GameStage.Menu)
-                _view.SetLoading(isChecking, _host.CanContinue);
+            if (_host.Stage != GameStage.Menu)
+                return;
+
+            _view.SetLoading(isChecking, HasSave);
+
+            if (!isChecking && _host.AutosaveStatus == PlayerStateReadResult.Unreadable)
+                _reportUnreadable?.Invoke();
         }
 
         /// <summary>
@@ -137,25 +160,35 @@ namespace Game.Entry
             if (_disposed || _confirmingNewGame || _host.IsCheckingAutosave || _host.Stage != GameStage.Menu)
                 return;
 
-            if (_host.CanContinue && _confirmDialog != null)
+            try
             {
-                _confirmingNewGame = true;
-                bool confirmed;
-
-                try
+                if (HasSave)
                 {
-                    confirmed = await _confirmDialog.Ask(TextDictionary.TranslateOrKey(_confirmNewGameKey));
-                }
-                finally
-                {
-                    _confirmingNewGame = false;
+                    if (_confirmDialog == null)
+                        throw new InvalidOperationException("Для перезаписи сохранения требуется окно подтверждения.");
+
+                    _confirmingNewGame = true;
+                    bool confirmed;
+
+                    try
+                    {
+                        confirmed = await _confirmDialog.Ask(TextDictionary.TranslateOrKey(_confirmNewGameKey));
+                    }
+                    finally
+                    {
+                        _confirmingNewGame = false;
+                    }
+
+                    if (!confirmed || _disposed || _host.IsCheckingAutosave || _host.Stage != GameStage.Menu)
+                        return;
                 }
 
-                if (!confirmed || _disposed || _host.IsCheckingAutosave || _host.Stage != GameStage.Menu)
-                    return;
+                _host.StartNewGame();
             }
-
-            _host.StartNewGame();
+            catch (Exception exception)
+            {
+                UnityEngine.Debug.LogException(exception);
+            }
         }
 
         /// <summary>

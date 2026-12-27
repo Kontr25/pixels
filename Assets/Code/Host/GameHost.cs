@@ -9,7 +9,7 @@ namespace Game.Host
     /// группировкой изменений, автосохранениями в спокойных точках, служебной точкой финала кампании
     /// и защищёнными контрольными точками с одноразовым откатом. Не знает правил магазина, окон и Naninovel.
     /// </summary>
-    public sealed class GameHost
+    public sealed class GameHost : IDisposable
     {
         /// <summary>
         /// Проигрыватель сцен новеллы.
@@ -52,19 +52,44 @@ namespace Game.Host
         private bool _rollbackInProgress;
 
         /// <summary>
+        /// Пока восстанавливается начало финала, выход в меню ждёт завершения записи.
+        /// </summary>
+        private bool _restoringFinalDay;
+
+        /// <summary>
+        /// Игрок запросил выход во время восстановления финала.
+        /// </summary>
+        private bool _exitAfterFinalDay;
+
+        /// <summary>
+        /// Освобождён ли хозяин игры.
+        /// </summary>
+        private bool _disposed;
+
+        /// <summary>
         /// Создаёт хозяина с проигрывателем сцен, стартовыми данными игрока и носителем сохранений.
         /// Сразу запускает фоновую проверку наличия валидного автосохранения.
         /// </summary>
         public GameHost(
             IScenePlayer scenePlayer,
             PlayerStartingDataAsset startingData,
-            IPlayerStateStorage storage)
+            IPlayerStateStorage storage,
+            params IPlayerStateSection[] sections)
         {
             _scenePlayer = scenePlayer ?? throw new ArgumentNullException(nameof(scenePlayer));
             _storage = storage ?? throw new ArgumentNullException(nameof(storage));
             _player = new PlayerState(startingData);
             _player.CurrenciesChanged += OnCurrenciesChanged;
-            _save = new GameSave(_player, _storage, _scenePlayer, OnAutosaveWritten, OnSaveFailedChanged);
+            _save = new GameSave(
+                _player,
+                _storage,
+                _scenePlayer,
+                OnAutosaveWritten,
+                OnSaveFailedChanged,
+                OnSavesBlockedChanged);
+            foreach (var section in sections)
+                _player.Attach(section);
+
             StartInitialCanContinueCheck();
         }
 
@@ -99,6 +124,11 @@ namespace Game.Host
         public event Action<bool> SaveFailedChanged;
 
         /// <summary>
+        /// Изменился признак блокировки сохранений после сбоя изменения данных.
+        /// </summary>
+        public event Action<bool> SavesBlockedChanged;
+
+        /// <summary>
         /// Запрошен старт новой игры из главного меню: стадия уже переведена в переход.
         /// </summary>
         public event Action NewGameRequested;
@@ -131,7 +161,12 @@ namespace Game.Host
         /// <summary>
         /// Доступно ли продолжение сохранённой игры на носителе.
         /// </summary>
-        public bool CanContinue { get; private set; }
+        public bool CanContinue => AutosaveStatus == PlayerStateReadResult.Ok;
+
+        /// <summary>
+        /// Последний результат проверки файла, включая возможность повторить неудачное чтение.
+        /// </summary>
+        public PlayerStateReadResult AutosaveStatus { get; private set; }
 
         /// <summary>
         /// Выполняется ли сейчас фоновая проверка наличия валидного автосохранения.
@@ -153,10 +188,26 @@ namespace Game.Host
         /// </summary>
         public int Coins => _player.Coins;
 
+        /// <summary>Единый источник баланса для подписчиков без доступа к хозяину.</summary>
+        public PlayerCurrencies Currencies => _player.Currencies;
+
         /// <summary>
         /// Текущая похоть игрока.
         /// </summary>
         public int Lust => _player.Lust;
+
+        /// <summary>
+        /// Снимает подписки хозяина с внутренней модели игрока.
+        /// </summary>
+        public void Dispose()
+        {
+            if (_disposed)
+                return;
+
+            _disposed = true;
+            _player.CurrenciesChanged -= OnCurrenciesChanged;
+            _save.Dispose();
+        }
 
         /// <summary>
         /// Подключает раздел данных механики к модели игрока.
@@ -171,15 +222,18 @@ namespace Game.Host
         /// </summary>
         public async Awaitable RefreshCanContinueAsync()
         {
+            if (_disposed)
+                return;
+
             BeginAutosaveCheck();
 
             try
             {
                 var generation = _canContinueGeneration;
-                var hasAutosave = await _storage.HasAutosaveAsync();
+                var read = await _save.EnqueueRead(() => _storage.ReadAutosaveAsync());
 
-                if (generation == _canContinueGeneration)
-                    SetCanContinue(hasAutosave, advanceGeneration: false);
+                if (!_disposed && generation == _canContinueGeneration)
+                    SetAutosaveStatus(read.Result, advanceGeneration: false);
             }
             finally
             {
@@ -208,11 +262,11 @@ namespace Game.Host
         }
 
         /// <summary>
-        /// Запрашивает продолжение сохранённой игры. Принимается только в главном меню при готовом <see cref="CanContinue"/>.
+        /// Запрашивает продолжение сохранённой игры. Принимается только в главном меню при наличии сохранения или повторной попытке чтения.
         /// </summary>
         public void Continue()
         {
-            if (Stage != GameStage.Menu || IsCheckingAutosave || _rollbackInProgress || !CanContinue)
+            if (Stage != GameStage.Menu || IsCheckingAutosave || _rollbackInProgress || AutosaveStatus == PlayerStateReadResult.Missing)
                 return;
 
             SetStage(GameStage.Transition);
@@ -226,8 +280,13 @@ namespace Game.Host
         /// </summary>
         public async Awaitable<bool> PrepareNewGameAsync()
         {
-            await _save.WhenIdle();
-            var cleared = await _storage.ClearAllAsync();
+            if (_disposed)
+                return false;
+
+            var cleared = await _save.EnqueueOperation(() => _storage.ClearAllAsync());
+
+            if (_disposed)
+                return false;
 
             if (!cleared)
             {
@@ -235,24 +294,40 @@ namespace Game.Host
                 return false;
             }
 
-            await _scenePlayer.Reset();
+            try
+            {
+                await _scenePlayer.Reset();
+            }
+            catch
+            {
+                if (!_disposed)
+                    SetAutosaveStatus(PlayerStateReadResult.Missing, advanceGeneration: true);
+
+                throw;
+            }
+
+            if (_disposed)
+                return false;
+
             _player.StartNewGame();
             _save.Unblock();
-            SetCanContinue(false, advanceGeneration: true);
+            SetAutosaveStatus(PlayerStateReadResult.Missing, advanceGeneration: true);
             return true;
         }
 
         /// <summary>
-        /// Читает и проверяет активное автосохранение без изменения состояния в памяти.
+        /// Читает и проверяет активное автосохранение через единую очередь без изменения состояния в памяти.
         /// При отсутствии или повреждении файла обновляет <see cref="CanContinue"/>.
         /// </summary>
         public async Awaitable<PlayerStateRead> TryLoadAutosaveAsync()
         {
-            await _save.WhenIdle();
-            var read = await _storage.ReadAutosaveAsync();
+            if (_disposed)
+                return PlayerStateRead.Missing();
 
-            if (read.Result != PlayerStateReadResult.Ok)
-                SetCanContinue(false, advanceGeneration: true);
+            var read = await _save.EnqueueRead(() => _storage.ReadAutosaveAsync());
+
+            if (!_disposed)
+                SetAutosaveStatus(read.Result, advanceGeneration: true);
 
             return read;
         }
@@ -265,7 +340,18 @@ namespace Game.Host
             if (snapshot == null)
                 throw new ArgumentNullException(nameof(snapshot));
 
+            if (_disposed)
+                return;
+
+            var problem = PlayerSnapshotCheck.FindProblem(snapshot) ?? _player.FindPayloadProblem(snapshot);
+            if (problem != null)
+                throw new ArgumentException(problem, nameof(snapshot));
+
             await _scenePlayer.Reset();
+
+            if (_disposed)
+                return;
+
             _save.Restore(snapshot);
         }
 
@@ -310,9 +396,23 @@ namespace Game.Host
         /// </summary>
         public void ExitToMenu()
         {
-            if (Stage != GameStage.ShopDay)
+            if (Stage != GameStage.ShopDay || _rollbackInProgress)
                 return;
 
+            if (_restoringFinalDay)
+            {
+                _exitAfterFinalDay = true;
+                return;
+            }
+
+            StopDayForTransition();
+
+            ExitRequested?.Invoke();
+        }
+
+        /// <summary>Закрывает активную сцену и снимает паузу при выходе или откате.</summary>
+        private void StopDayForTransition()
+        {
             var wasPaused = IsPaused;
             IsPaused = false;
             SetStage(GameStage.Transition);
@@ -323,8 +423,6 @@ namespace Game.Host
                 _scenePlayer.Hold(false);
                 PauseChanged?.Invoke(false);
             }
-
-            ExitRequested?.Invoke();
         }
 
         /// <summary>
@@ -332,11 +430,27 @@ namespace Game.Host
         /// </summary>
         public async Awaitable CompleteExitToMenuAsync()
         {
-            await _save.WhenIdle();
-            await _scenePlayer.Reset();
+            if (_disposed)
+                return;
 
-            if (Stage == GameStage.Transition)
-                SetStage(GameStage.Menu);
+            await _save.WhenIdle();
+
+            if (_disposed || Stage != GameStage.Transition)
+                return;
+
+            try
+            {
+                await _scenePlayer.Reset();
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+            }
+            finally
+            {
+                if (!_disposed && Stage == GameStage.Transition)
+                    SetStage(GameStage.Menu);
+            }
         }
 
         /// <summary>
@@ -348,7 +462,7 @@ namespace Game.Host
             if (changes == null)
                 throw new ArgumentNullException(nameof(changes));
 
-            if (Stage != GameStage.ShopDay)
+            if (_disposed || Stage != GameStage.ShopDay || _rollbackInProgress || _restoringFinalDay)
                 return false;
 
             _changeGroupDepth++;
@@ -362,23 +476,19 @@ namespace Game.Host
                 _changeGroupDepth--;
             }
 
-            if (writeAutosave && _changeGroupDepth == 0)
-                _save.WriteCalmPoint();
+            if (writeAutosave)
+                WriteCalmPointIfOutsideGroup();
 
             return true;
         }
 
         /// <summary>
         /// Применяет изменение монет и похоти к состоянию игрока одной операцией.
-        /// Вне группы <see cref="ChangeTogether"/> сразу ставит снимок в очередь записи.
+        /// Синхронный учёт фактической разницы подписчиками входит в ту же спокойную точку.
         /// </summary>
         public void ApplyCurrenciesDelta(int coinsDelta, int lustDelta)
         {
-            if (Stage != GameStage.ShopDay)
-                return;
-
-            ApplyChange(() => _player.ApplyCurrenciesDelta(coinsDelta, lustDelta));
-            WriteCalmPointIfOutsideGroup();
+            ChangeTogether(() => _player.ApplyCurrenciesDelta(coinsDelta, lustDelta));
         }
 
         /// <summary>
@@ -430,46 +540,76 @@ namespace Game.Host
         /// </summary>
         public void WriteCalmPoint()
         {
-            if (Stage != GameStage.ShopDay)
+            if (_disposed || Stage != GameStage.ShopDay || _rollbackInProgress || _restoringFinalDay)
                 return;
 
             _save.WriteCalmPoint();
         }
 
-        /// <summary>
-        /// Сохраняет текущий снимок в служебную точку начала финального дня кампании через общую защищённую очередь.
-        /// </summary>
+        /// <summary>Сохраняет служебную точку начала финального дня в общей очереди.</summary>
         public Awaitable<bool> SaveFinalDayStartAsync()
         {
-            if (Stage != GameStage.ShopDay || SavesBlocked)
-                return CompletedBool(false);
-
-            var snapshot = _save.TakeCurrentSnapshot();
-            return _save.EnqueueOperation(() => WriteFinalDayStartIfActiveAsync(snapshot));
+            return SaveFinalDayAsync(includeAutosave: false);
         }
 
-        /// <summary>
-        /// Создаёт служебную точку начала финального дня, если на носителе её ещё нет (например, после сокращения кампании).
-        /// </summary>
+        /// <summary>Публикует автосохранение только после успешной записи точки финала.</summary>
+        public Awaitable<bool> SaveFinalDayStartAndAutosaveAsync()
+        {
+            return SaveFinalDayAsync(includeAutosave: true);
+        }
+
+        /// <summary>При продолжении сохранённого утра проверяет служебный файл без перезаписи исправной пары.</summary>
         public Awaitable<bool> EnsureFinalDayStartSavedAsync()
         {
-            if (Stage != GameStage.ShopDay || SavesBlocked)
+            if (!CanSaveDay || !TryTakeSnapshot(out var snapshot, reportFailure: false))
                 return CompletedBool(false);
 
-            var snapshot = _save.TakeCurrentSnapshot();
-            return _save.EnqueueOperation(() => EnsureFinalDayStartIfActiveAsync(snapshot));
+            return _save.EnqueueOperation(() => EnsureFinalDayAsync(snapshot));
         }
 
-        /// <summary>
-        /// Перезаписывает активное автосохранение сохранённой ранее служебной точкой начала финального дня
-        /// через общую защищённую очередь. При отсутствии или порче точки пишет предупреждение и не трогает автосохранение.
-        /// </summary>
-        public Awaitable<bool> RestoreFinalDayStartToAutosaveAsync()
+        /// <summary>Разрешает запись начала дня только в активной сессии вне отката.</summary>
+        private bool CanSaveDay => !_disposed && Stage == GameStage.ShopDay && !SavesBlocked
+            && !_rollbackInProgress && !_restoringFinalDay;
+
+        /// <summary>Ошибку подготовки финала обрабатывает один диалог повтора.</summary>
+        private Awaitable<bool> SaveFinalDayAsync(bool includeAutosave)
         {
-            if (Stage != GameStage.ShopDay)
+            if (!CanSaveDay)
                 return CompletedBool(false);
 
-            return _save.EnqueueOperation(RestoreFinalDayStartIfActiveAsync);
+            if (!TryTakeSnapshot(out var snapshot, reportFailure: !includeAutosave))
+                return CompletedBool(false);
+
+            return _save.EnqueueOperation(() => WriteFinalDayAsync(snapshot, includeAutosave));
+        }
+
+        /// <summary>Защищает восстановление от выхода в меню и записи итоговых наград.</summary>
+        public async Awaitable<bool> RestoreFinalDayStartToAutosaveAsync()
+        {
+            if (!CanSaveDay)
+                return false;
+
+            _restoringFinalDay = true;
+            try
+            {
+                var restored = await _save.EnqueueOperation(RestoreFinalDayStartIfActiveAsync);
+                if (_disposed)
+                    return false;
+
+                _save.SetSaveFailed(!restored);
+                OnAutosaveWritten(restored);
+                return restored;
+            }
+            finally
+            {
+                _restoringFinalDay = false;
+
+                if (!_disposed && _exitAfterFinalDay)
+                {
+                    _exitAfterFinalDay = false;
+                    ExitToMenu();
+                }
+            }
         }
 
         /// <summary>
@@ -477,7 +617,7 @@ namespace Game.Host
         /// </summary>
         public Awaitable<bool> SaveCheckpointAsync(string checkpointId)
         {
-            if (Stage != GameStage.ShopDay || SavesBlocked)
+            if (!CanSaveDay)
                 return CompletedBool(false);
 
             if (!PlayerSaveLayout.IsValidCheckpointId(checkpointId))
@@ -486,18 +626,20 @@ namespace Game.Host
                 return CompletedBool(false);
             }
 
-            var snapshot = _save.TakeCurrentSnapshot();
+            if (!TryTakeSnapshot(out var snapshot))
+                return CompletedBool(false);
+
             return _save.EnqueueOperation(() => WriteCheckpointIfActiveAsync(checkpointId, snapshot));
         }
 
         /// <summary>
-        /// Выполняет одноразовый откат к контрольной точке: проверяет файл точки, блокирует переходы,
-        /// перезаписывает автосохранение, удаляет точку, сбрасывает текущий день и сцены, восстанавливает данные
-        /// и уведомляет через <see cref="RollbackRequested"/>. При ошибке чтения текущее состояние не меняется.
+        /// Выполняет одноразовый откат к контрольной точке: проверяет файл точки, перезаписывает автосохранение
+        /// до смены стадии, затем сбрасывает сцены, восстанавливает данные, удаляет точку
+        /// и уведомляет через <see cref="RollbackRequested"/>. При ошибке чтения или записи текущее состояние не меняется.
         /// </summary>
         public async Awaitable<bool> RollbackToCheckpointAsync(string checkpointId)
         {
-            if (Stage == GameStage.Transition || _rollbackInProgress)
+            if (_disposed || Stage == GameStage.Transition || _rollbackInProgress || _restoringFinalDay)
                 return false;
 
             if (!PlayerSaveLayout.IsValidCheckpointId(checkpointId))
@@ -506,12 +648,15 @@ namespace Game.Host
                 return false;
             }
 
+            var initialStage = Stage;
             _rollbackInProgress = true;
 
             try
             {
-                await _save.WhenIdle();
-                var read = await _storage.ReadCheckpointAsync(checkpointId);
+                var read = await _save.EnqueueRead(() => _storage.ReadCheckpointAsync(checkpointId));
+
+                if (_disposed)
+                    return false;
 
                 if (read.Result != PlayerStateReadResult.Ok)
                 {
@@ -520,52 +665,54 @@ namespace Game.Host
                     return false;
                 }
 
-                if (Stage == GameStage.Transition)
+                if (Stage != initialStage || Stage == GameStage.Transition)
                     return false;
 
-                var previousStage = Stage;
-                SetStage(GameStage.Transition);
-
+                _save.DiscardPendingAutosave();
                 var written = await _save.EnqueueOperation(() => _storage.WriteAutosaveAsync(read.Snapshot));
+
+                if (_disposed)
+                    return false;
 
                 if (!written)
                 {
                     Debug.LogError(
                         $"Откат к контрольной точке '{checkpointId}' отменён: не удалось перезаписать автосохранение.");
                     _save.SetSaveFailed(true);
-                    SetStage(previousStage);
                     return false;
                 }
 
+                StopDayForTransition();
+
+                SetAutosaveStatus(PlayerStateReadResult.Ok, advanceGeneration: true);
+
+                try
+                {
+                    await _scenePlayer.Reset();
+
+                    if (_disposed)
+                        return false;
+
+                    _save.Restore(read.Snapshot);
+                }
+                catch
+                {
+                    if (!_disposed)
+                        AbortToMenu();
+
+                    throw;
+                }
+
                 var deleted = await _save.EnqueueOperation(() => _storage.DeleteCheckpointAsync(checkpointId));
+
+                if (_disposed)
+                    return false;
 
                 if (!deleted)
                     Debug.LogWarning(
                         $"Одноразовая контрольная точка '{checkpointId}' не удалена после отката: откат продолжен.");
 
-                SetCanContinue(true, advanceGeneration: true);
-
-                var wasPaused = IsPaused;
-                IsPaused = false;
-                _scenePlayer.Stop();
-
-                if (wasPaused)
-                {
-                    _scenePlayer.Hold(false);
-                    PauseChanged?.Invoke(false);
-                }
-
-                try
-                {
-                    await _scenePlayer.Reset();
-                }
-                catch
-                {
-                    AbortToMenu();
-                    throw;
-                }
-
-                _save.Restore(read.Snapshot);
+                _rollbackInProgress = false;
                 RollbackRequested?.Invoke();
                 return true;
             }
@@ -604,7 +751,7 @@ namespace Game.Host
             catch (Exception exception)
             {
                 Debug.LogException(exception);
-                return Stage == GameStage.ShopDay;
+                return false;
             }
         }
 
@@ -679,7 +826,7 @@ namespace Game.Host
         /// </summary>
         private void WriteCalmPointIfOutsideGroup()
         {
-            if (_changeGroupDepth == 0 && Stage == GameStage.ShopDay)
+            if (_changeGroupDepth == 0 && Stage == GameStage.ShopDay && !_rollbackInProgress && !_restoringFinalDay)
                 _save.WriteCalmPoint();
         }
 
@@ -688,8 +835,11 @@ namespace Game.Host
         /// </summary>
         private void OnAutosaveWritten(bool success)
         {
+            if (_disposed)
+                return;
+
             if (success)
-                SetCanContinue(true, advanceGeneration: true);
+                SetAutosaveStatus(PlayerStateReadResult.Ok, advanceGeneration: true);
         }
 
         /// <summary>
@@ -697,22 +847,55 @@ namespace Game.Host
         /// </summary>
         private void OnSaveFailedChanged(bool failed)
         {
-            SaveFailedChanged?.Invoke(failed);
+            if (!_disposed)
+                SaveFailedChanged?.Invoke(failed);
+        }
+
+        /// <summary>
+        /// Пробрасывает изменение флага блокировки сохранений подписчикам хозяина.
+        /// </summary>
+        private void OnSavesBlockedChanged(bool blocked)
+        {
+            if (!_disposed)
+                SavesBlockedChanged?.Invoke(blocked);
+        }
+
+        /// <summary>
+        /// Безопасно снимает текущий снимок игрока и переменных сценария, переводя исключение в лог и флаг сбоя записи.
+        /// </summary>
+        private bool TryTakeSnapshot(out PlayerStateSnapshot snapshot, bool reportFailure = true)
+        {
+            try
+            {
+                snapshot = _save.TakeCurrentSnapshot();
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+                if (reportFailure)
+                    _save.SetSaveFailed(true);
+                snapshot = null;
+                return false;
+            }
         }
 
         /// <summary>
         /// Обновляет <see cref="CanContinue"/> и уведомляет подписчиков при изменении.
         /// </summary>
-        private void SetCanContinue(bool value, bool advanceGeneration)
+        private void SetAutosaveStatus(PlayerStateReadResult value, bool advanceGeneration)
         {
             if (advanceGeneration)
                 _canContinueGeneration++;
 
-            if (CanContinue == value)
+            if (AutosaveStatus == value)
                 return;
 
-            CanContinue = value;
-            CanContinueChanged?.Invoke(value);
+            var wasAvailable = CanContinue;
+            AutosaveStatus = value;
+
+            if (wasAvailable != CanContinue)
+                CanContinueChanged?.Invoke(CanContinue);
         }
 
         /// <summary>
@@ -720,7 +903,24 @@ namespace Game.Host
         /// </summary>
         private void OnCurrenciesChanged(int coins, int lust)
         {
-            CurrenciesChanged?.Invoke(coins, lust);
+            var handlers = CurrenciesChanged;
+
+            if (handlers == null)
+                return;
+
+            var listeners = handlers.GetInvocationList();
+
+            for (var index = 0; index < listeners.Length; index++)
+            {
+                try
+                {
+                    ((Action<int, int>)listeners[index]).Invoke(coins, lust);
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogException(exception);
+                }
+            }
         }
 
         /// <summary>
@@ -757,66 +957,63 @@ namespace Game.Host
                 return;
 
             IsCheckingAutosave = false;
-            CheckingAutosaveChanged?.Invoke(false);
+
+            if (!_disposed)
+                CheckingAutosaveChanged?.Invoke(false);
         }
 
-        /// <summary>
-        /// Пишет служебную точку начала финального дня, если игра всё ещё в рабочем дне и сохранения не заблокированы.
-        /// </summary>
-        private async Awaitable<bool> WriteFinalDayStartIfActiveAsync(PlayerStateSnapshot snapshot)
+        /// <summary>Сверяет точку с загруженным утром, включая ресурсы, колоды и очередь визитов.</summary>
+        private async Awaitable<bool> EnsureFinalDayAsync(PlayerStateSnapshot snapshot)
         {
-            if (Stage != GameStage.ShopDay || SavesBlocked)
+            if (!CanSaveDay)
                 return false;
 
-            return await _storage.WriteFinalDayStartAsync(snapshot);
-        }
-
-        /// <summary>
-        /// Создаёт служебную точку начала финального дня, если файл отсутствует и игра всё ещё в рабочем дне.
-        /// </summary>
-        private async Awaitable<bool> EnsureFinalDayStartIfActiveAsync(PlayerStateSnapshot snapshot)
-        {
-            if (Stage != GameStage.ShopDay || SavesBlocked)
+            var saved = _save.Validate(await _storage.ReadFinalDayStartAsync());
+            if (!CanSaveDay)
                 return false;
 
-            var existing = await _storage.ReadFinalDayStartAsync();
-
-            if (existing.Result == PlayerStateReadResult.Ok)
+            if (saved.Result == PlayerStateReadResult.Ok && snapshot.HasSameContents(saved.Snapshot))
                 return true;
 
-            if (Stage != GameStage.ShopDay || SavesBlocked)
-                return false;
-
-            return await _storage.WriteFinalDayStartAsync(snapshot);
+            return await WriteFinalDayAsync(snapshot, includeAutosave: true);
         }
 
-        /// <summary>
-        /// Восстанавливает автосохранение из служебной точки финала, если игра всё ещё находится в рабочем дне.
-        /// </summary>
-        private async Awaitable<bool> RestoreFinalDayStartIfActiveAsync()
+        /// <summary>Записывает один снимок в заданном порядке без промежуточного изменения статуса меню.</summary>
+        private async Awaitable<bool> WriteFinalDayAsync(PlayerStateSnapshot snapshot, bool includeAutosave)
         {
-            if (Stage != GameStage.ShopDay)
+            if (_disposed || Stage != GameStage.ShopDay || SavesBlocked)
                 return false;
 
-            var read = await _storage.ReadFinalDayStartAsync();
+            if (!await _storage.WriteFinalDayStartAsync(snapshot) || _disposed || Stage != GameStage.ShopDay || SavesBlocked)
+                return false;
 
+            if (includeAutosave)
+            {
+                if (!await _storage.WriteAutosaveAsync(snapshot) || _disposed)
+                    return false;
+
+                OnAutosaveWritten(true);
+            }
+
+            _save.SetSaveFailed(false);
+            return true;
+        }
+
+        /// <summary>При любом отказе сохраняет последнюю успешную спокойную точку.</summary>
+        private async Awaitable<bool> RestoreFinalDayStartIfActiveAsync()
+        {
+            if (_disposed || Stage != GameStage.ShopDay)
+                return false;
+
+            var read = _save.Validate(await _storage.ReadFinalDayStartAsync());
             if (read.Result != PlayerStateReadResult.Ok)
             {
                 Debug.LogWarning(
-                    $"Служебная точка начала финального дня недоступна ({read.Result}: {read.Reason}): автосохранение не перезаписано.");
+                    $"Служебная точка начала финального дня недоступна ({read.Result}: {read.Reason}).");
                 return false;
             }
 
-            if (Stage != GameStage.ShopDay)
-                return false;
-
-            var written = await _storage.WriteAutosaveAsync(read.Snapshot);
-            _save.SetSaveFailed(!written);
-
-            if (written && Stage == GameStage.ShopDay)
-                SetCanContinue(true, advanceGeneration: true);
-
-            return written;
+            return !_disposed && Stage == GameStage.ShopDay && await _storage.WriteAutosaveAsync(read.Snapshot);
         }
 
         /// <summary>
@@ -827,7 +1024,12 @@ namespace Game.Host
             if (Stage != GameStage.ShopDay || SavesBlocked)
                 return false;
 
-            return await _storage.WriteCheckpointAsync(checkpointId, snapshot);
+            var written = await _storage.WriteCheckpointAsync(checkpointId, snapshot);
+
+            if (!written)
+                _save.SetSaveFailed(true);
+
+            return written;
         }
 
         /// <summary>
